@@ -3,7 +3,7 @@
   <p><strong>البوابة والموقع والفوترة ولوحة الإدارة لبيئة البرمجة DeepCode Studio.</strong></p>
   <p><a href="README.md">English</a> · العربية</p>
   <p>
-    <a href="https://deepcode-2sfl.onrender.com/ar">الموقع</a> ·
+    <a href="https://alsrkal.tail31ef3c.ts.net/ar">الموقع</a> ·
     <a href="https://github.com/ALSRKAL/deepcode-desktop">تطبيق سطح المكتب</a> ·
     <a href="docs/deploy/README.ar.md">دليل النشر</a>
   </p>
