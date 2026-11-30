@@ -3,7 +3,7 @@
   <p><strong>Gateway, website, billing and admin for the DeepCode Studio AI coding IDE.</strong></p>
   <p>English · <a href="README.ar.md">العربية</a></p>
   <p>
-    <a href="https://deepcode-2sfl.onrender.com">Website</a> ·
+    <a href="https://alsrkal.tail31ef3c.ts.net">Website</a> ·
     <a href="https://github.com/ALSRKAL/deepcode-desktop">Desktop app</a> ·
     <a href="docs/deploy/README.ar.md">Deploy guide (Arabic)</a>
   </p>
