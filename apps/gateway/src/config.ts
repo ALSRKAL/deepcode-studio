@@ -28,6 +28,7 @@ const EnvSchema = z.object({
    */
   MAX_REQUEST_INPUT_TOKENS: z.coerce.number().int().min(0).default(1_100_000),
   LIMIT_WAIT_MS: z.coerce.number().int().min(0).max(120_000).default(25_000),
+  FREE_MODEL_SYNC_INTERVAL_MS: z.coerce.number().int().min(0).default(3 * 3_600_000),
   TRUST_PROXY: z
     .enum(["true", "false"])
     .default("false")
@@ -69,6 +70,8 @@ export interface GatewayConfig {
   maxRequestInputTokens: number;
   /** How long a request may wait for a free per-minute or stream slot before a 429. */
   limitWaitMs: number;
+  /** How often free OpenCode Go models are re-synced into the free slots; 0 = off. */
+  freeModelSyncIntervalMs: number;
   trustProxy: boolean;
   logLevel: "debug" | "info" | "warn" | "error";
   /** Max upstream attempts per request (doc 02 §5.2). */
@@ -114,6 +117,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     maxRequestBodyHardBytes: Math.max(e.MAX_REQUEST_BODY_HARD_BYTES, e.MAX_REQUEST_BODY_BYTES),
     maxRequestInputTokens: e.MAX_REQUEST_INPUT_TOKENS,
     limitWaitMs: e.LIMIT_WAIT_MS,
+    freeModelSyncIntervalMs: e.FREE_MODEL_SYNC_INTERVAL_MS,
     trustProxy: e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
     maxAttempts: 3,

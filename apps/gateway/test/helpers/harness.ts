@@ -55,6 +55,7 @@ export async function startHarness(overrides: Partial<GatewayConfig> = {}): Prom
     maxRequestBodyHardBytes: 3 * 1024 * 1024,
     maxRequestInputTokens: 384_000,
     limitWaitMs: 3_000,
+    freeModelSyncIntervalMs: 0,
     trustProxy: true,
     logLevel: "debug",
     maxAttempts: 3,

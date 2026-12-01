@@ -303,6 +303,8 @@ export interface CatalogModelCapabilities {
   reasoning?: boolean;
   vision?: boolean;
   structuredOutput?: boolean;
+  /** Reasoning levels the upstream accepts (free slots, freeModelSync.ts). */
+  efforts?: string[];
 }
 
 /** Upstream list price, USD per million tokens (informational: what the model costs us). */

@@ -721,9 +721,9 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
   it("G-49: an app that still names the upstream model is served under its DeepCode name", async () => {
     const t = await createTenant(h);
     const db = h.gw.deps.db;
-    await db.insert(modelRoutes).values({ model: "deepcode-pro", providerId: t.providerId, apiType: "openai-chat-completions", upstreamModel: "deepseek-v4.1-flash" });
-    await db.insert(modelPrices).values({ model: "deepcode-pro", ...TEST_PRICE, effectiveFrom: new Date(0) }).onConflictDoNothing();
-    await db.update(plans).set({ allowedModels: ["deepcode-pro"] }).where(eq(plans.id, t.planId));
+    await db.insert(modelRoutes).values({ model: "deepcode-max", providerId: t.providerId, apiType: "openai-chat-completions", upstreamModel: "deepseek-v4.1-flash" });
+    await db.insert(modelPrices).values({ model: "deepcode-max", ...TEST_PRICE, effectiveFrom: new Date(0) }).onConflictDoNothing();
+    await db.update(plans).set({ allowedModels: ["deepcode-max"] }).where(eq(plans.id, t.planId));
     await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
     await h.gw.deps.catalog.reload();
 
@@ -732,7 +732,7 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
     const requestId = res.headers.get(USAGE_HEADERS.requestId)!;
     await sleep(300);
     const [row] = await db.select().from(usageLogs).where(eq(usageLogs.requestId, requestId));
-    expect(row?.model).toBe("deepcode-pro");
+    expect(row?.model).toBe("deepcode-max");
     // A model the plan does not list, under no alias, is still refused.
     expect((await errorOf(await call(h, t, "chat", { stream: false, model: "hy4-flash-free" }))).code).toBe("model_not_allowed");
   });
@@ -763,6 +763,7 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
     const res = await h.gw.app.request("/v1/subscription/status", { headers: { authorization: `Bearer ${t.apiKey}`, "x-forwarded-for": t.ip } });
     const s = SubscriptionStatusResponseSchema.parse(await res.json());
     expect(s.requests).toMatchObject({ limit: 20, used: 3, streams: { limit: 3, running: 0 } });
+    expect(s.models!.map((m) => m.id).sort()).toEqual([...t.models].sort());
     expect(s.requests!.resetsInSec).toBeGreaterThan(50);
     expect(s.requests!.resetsInSec).toBeLessThanOrEqual(60);
   });
@@ -770,11 +771,11 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
   it("G-54: apps older than v0.1.19 are listed the upstream ids, newer apps the DeepCode names", async () => {
     const t = await createTenant(h);
     const db = h.gw.deps.db;
-    for (const model of ["deepcode-pro", "deepseek-v4.1-flash"]) {
+    for (const model of ["deepcode-max", "deepseek-v4.1-flash"]) {
       await db.insert(modelRoutes).values({ model, providerId: t.providerId, apiType: "openai-chat-completions", upstreamModel: "deepseek-v4.1-flash" }).onConflictDoNothing();
       await db.insert(modelPrices).values({ model, ...TEST_PRICE, effectiveFrom: new Date(0) }).onConflictDoNothing();
     }
-    await db.update(plans).set({ allowedModels: ["deepcode-pro"] }).where(eq(plans.id, t.planId));
+    await db.update(plans).set({ allowedModels: ["deepcode-max"] }).where(eq(plans.id, t.planId));
     await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
     await h.gw.deps.catalog.reload();
 
@@ -797,10 +798,10 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
     };
     const oldKey = await keyFor("0.1.17");
     expect(await listed(oldKey)).toEqual(["deepseek-v4.1-flash"]);
-    // The old app's request under the upstream id is served (mapped to DeepCode Pro).
+    // The old app's request under the upstream id is served (mapped to DeepCode Max).
     expect((await call(h, t, "chat", { stream: false, key: oldKey, model: "deepseek-v4.1-flash" })).status).toBe(200);
-    expect(await listed(await keyFor("0.1.19"))).toEqual(["deepcode-pro"]);
-    expect(await listed(t.apiKey)).toEqual(["deepcode-pro"]);
+    expect(await listed(await keyFor("0.1.19"))).toEqual(["deepcode-max"]);
+    expect(await listed(t.apiKey)).toEqual(["deepcode-max"]);
   });
 
   it("G-52: a slot that stays busy past the wait ends in a clear message", async () => {

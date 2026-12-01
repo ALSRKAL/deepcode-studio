@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
 import type { Context } from "hono";
 import { request, type Agent, type Dispatcher } from "undici";
-import { BRANDED_BY_UPSTREAM, OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS } from "@deepcode/db";
+import { BRANDED_BY_UPSTREAM, FREE_MODEL_SLOTS, OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS } from "@deepcode/db";
+import { fitReasoningEffort } from "./freeModelSync.js";
 import {
   computeCredits,
   percentUsed,
@@ -87,6 +88,7 @@ export interface ProxyDeps {
 
 const USER_AGENT = "DeepCodeStudio-Gateway/0.1";
 const OWNER_ONLY_MODELS = new Set<string>(OWNER_SYNTHETIC_MODELS);
+const FREE_SLOT_IDS = new Set<string>(FREE_MODEL_SLOTS.map((s) => s.id));
 const DEFAULT_OUTPUT_ESTIMATE = 4_096;
 /** Client headers that may be forwarded upstream. Everything else is dropped. */
 const FORWARDED_CLIENT_HEADERS = ["anthropic-version", "anthropic-beta"];
@@ -454,6 +456,11 @@ async function dispatch(
         maxOutputTokens: opts.maxOutputTokens,
       });
       if (forceStream) prepared.body.stream = true;
+      // Free slots change model as OpenCode rotates free models; the app sends one fixed
+      // set of reasoning levels, so fit it to what this model accepts (freeModelSync.ts).
+      if (FREE_SLOT_IDS.has(opts.model)) {
+        fitReasoningEffort(prepared.body, deps.catalog.info(opts.model)?.capabilities.efforts);
+      }
       for (const field of droppedParams(route.provider.id, route.upstreamModel)) delete prepared.body[field];
       const url = route.provider.baseUrls[adapter.apiType]!.replace(/\/$/, "") +
         adapter.upstreamPath(route.upstreamModel, ctx, opts.stream);

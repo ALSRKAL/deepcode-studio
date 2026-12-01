@@ -43,6 +43,10 @@ export const SubscriptionStatusResponseSchema = z.object({
     rpm: z.number().int(),
     allowedModels: z.array(z.string()),
   }),
+  /** Names and one-line descriptions of the listed models, for the app's model menu (2026-12-02). */
+  models: z
+    .array(z.object({ id: z.string(), name: z.string(), description: z.string().nullable(), free: z.boolean() }))
+    .optional(),
   /** Live per-minute window and parallel streams (2026-12-02); absent from older gateways. */
   requests: z
     .object({

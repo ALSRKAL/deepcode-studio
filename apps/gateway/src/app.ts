@@ -12,7 +12,7 @@ import {
   uuidv7,
   type SubscriptionStatusResponse,
 } from "@deepcode/shared";
-import { createDatabase, PUBLIC_BRANDED_MODELS, type DatabaseHandle } from "@deepcode/db";
+import { createDatabase, FREE_MODEL_SLOTS, PUBLIC_BRANDED_MODELS, type DatabaseHandle } from "@deepcode/db";
 import { assertCanSpend, Authenticator, lockReason, renewUrl, type AuthSnapshot } from "./auth.js";
 import { Catalog } from "./catalog.js";
 import type { GatewayConfig } from "./config.js";
@@ -30,6 +30,7 @@ import { RedisScripts } from "./redisScripts.js";
 import { SyncService } from "./sync.js";
 import { pollSyntheticQuotas, seedSyntheticKeysFromEnv, syntheticOrigin } from "./synthetic.js";
 import { seedOpencodeGoKeysFromEnv } from "./opencodeGo.js";
+import { syncFreeModels } from "./freeModelSync.js";
 
 const RELOAD_CHANNEL = "deepcode:reload";
 const EXPOSED_HEADERS = [...Object.values(USAGE_HEADERS), "Retry-After"];
@@ -108,6 +109,22 @@ export function createGateway(
       every(60_000, "pool stats flush", () => deps.pool.flushStats());
       every(5_000, "settlement drain", () => deps.settlement.drain());
       every(6 * 3_600_000, "partition maintenance", () => handle.db.execute(sql`select ensure_usage_log_partitions(2)`));
+      // Free OpenCode Go models under DeepCode names (freeModelSync.ts): at start, then every few hours.
+      const freeSync = () =>
+        syncFreeModels({
+          db: handle.db,
+          fetchJson: (url) => fetchModelsList(agent, url),
+          log: logger,
+          now,
+          onChange: async () => {
+            await redis.publish(RELOAD_CHANNEL, "catalog");
+            await deps.catalog.reload(new Date(now()));
+          },
+        });
+      if (config.freeModelSyncIntervalMs > 0) {
+        setTimeout(() => void freeSync().catch((err) => logger.error("free model sync failed", { err })), 5_000).unref();
+        every(config.freeModelSyncIntervalMs, "free model sync", freeSync);
+      }
       // Synthetic.new quota gauges (GET /v2/quotas is free and not rate limited).
       const pollQuotas = () =>
         pollSyntheticQuotas({
@@ -295,6 +312,14 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
               rpm: sub.plan.rpmLimit,
               allowedModels: listedModels(snapshot).filter((m) => deps.catalog.isServable(m)),
             },
+            models: listedModels(snapshot)
+              .filter((m) => deps.catalog.isServable(m))
+              .map((id) => {
+                const info = deps.catalog.info(id);
+                return { id, name: info?.name ?? id, description: info?.description ?? null, free: info?.free ?? false, order: info?.sortOrder ?? 100 };
+              })
+              .sort((a, b) => a.order - b.order)
+              .map(({ order: _order, ...m }) => m),
             requests: {
               limit: sub.plan.rpmLimit,
               used: Math.min(live!.used, sub.plan.rpmLimit),
@@ -426,6 +451,7 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
   return app;
 }
 
+const FREE_SLOT_IDS = new Set<string>(FREE_MODEL_SLOTS.map((s) => s.id));
 const UPSTREAM_BY_BRANDED: Readonly<Record<string, string>> = Object.fromEntries(
   PUBLIC_BRANDED_MODELS.map((m) => [m.id, m.upstreamModel]),
 );
@@ -434,7 +460,26 @@ const UPSTREAM_BY_BRANDED: Readonly<Record<string, string>> = Object.fromEntries
 function listedModels(snapshot: AuthSnapshot): string[] {
   const allowed = snapshot.subscription?.plan.allowedModels ?? [];
   if (!snapshot.legacyModelNames) return [...allowed];
-  return [...new Set(allowed.map((m) => UPSTREAM_BY_BRANDED[m] ?? m))];
+  // Old apps' agents know neither the DeepCode names nor the free slots.
+  return [...new Set(allowed.filter((m) => !FREE_SLOT_IDS.has(m)).map((m) => UPSTREAM_BY_BRANDED[m] ?? m))];
+}
+
+/** GET a public models list (JSON, at most 10 MB). */
+async function fetchModelsList(agent: Agent, url: string): Promise<unknown> {
+  const res = await request(url, {
+    method: "GET",
+    headers: { accept: "application/json", "user-agent": "deepcode-studio-catalog/1.0" },
+    dispatcher: agent,
+    headersTimeout: 30_000,
+    bodyTimeout: 30_000,
+  });
+  if (res.statusCode !== 200) {
+    await res.body.dump();
+    throw new Error(`models list returned HTTP ${res.statusCode}`);
+  }
+  const text = await res.body.text();
+  if (text.length > 10 * 1024 * 1024) throw new Error("models list is too large");
+  return JSON.parse(text) as unknown;
 }
 
 function toErrorResponse(err: unknown, requestId: string, logger: Logger, headers: Record<string, string> = {}): Response {

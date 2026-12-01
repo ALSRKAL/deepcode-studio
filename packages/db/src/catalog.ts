@@ -188,7 +188,7 @@ export const GO_FREE_PLAN_CREDITS = 1_500_000;
 
 /**
  * Public models carry DeepCode names (owner decision 2026-12-02): every public plan
- * offers the same three models, and users never see the upstream name. Plans differ
+ * offers DeepCode Max plus the free slots, and users never see the upstream name. Plans differ
  * by credits, requests per minute and parallel streams. The gateway maps the old
  * upstream ids to these names, so older apps and saved sessions keep working.
  */
@@ -204,8 +204,8 @@ export interface PublicBrandedModel {
 }
 export const PUBLIC_BRANDED_MODELS: readonly PublicBrandedModel[] = [
   {
-    id: "deepcode-pro",
-    displayName: "DeepCode Pro",
+    id: "deepcode-max",
+    displayName: "DeepCode Max",
     description: "Our strongest model for reasoning, coding and long agent tasks.",
     upstreamModel: "deepseek-v4.1-flash",
     free: false,
@@ -213,26 +213,23 @@ export const PUBLIC_BRANDED_MODELS: readonly PublicBrandedModel[] = [
     sortOrder: 1,
     badge: "recommended",
   },
-  {
-    id: "deepcode-swift",
-    displayName: "DeepCode Swift",
-    description: "Fast everyday agent work with images. Free: uses no credits.",
-    upstreamModel: "hy4-flash-free",
-    free: true,
-    contextWindow: 1_048_576,
-    sortOrder: 2,
-  },
-  {
-    id: "deepcode-spark",
-    displayName: "DeepCode Spark",
-    description: "Quick reasoning for small tasks. Free: uses no credits.",
-    upstreamModel: "hungerg-free",
-    free: true,
-    contextWindow: 1_000_000,
-    sortOrder: 3,
-  },
 ];
-export const PUBLIC_MODELS: readonly string[] = PUBLIC_BRANDED_MODELS.map((m) => m.id);
+/**
+ * Free slots (owner request 2026-12-02): OpenCode Go rotates its free models, so the
+ * app ships these fixed ids and the gateway's free-model sync (freeModelSync.ts) puts
+ * each current free Go model into one, strongest first. A slot without a model is
+ * hidden. Every public plan lists all slots; the catalog decides which ones show.
+ */
+export const FREE_MODEL_SLOTS: ReadonlyArray<{ id: string; displayName: string }> = [
+  { id: "deepcode-swift", displayName: "DeepCode Swift" },
+  { id: "deepcode-spark", displayName: "DeepCode Spark" },
+  { id: "deepcode-nova", displayName: "DeepCode Nova" },
+  { id: "deepcode-pulse", displayName: "DeepCode Pulse" },
+];
+export const PUBLIC_MODELS: readonly string[] = [
+  ...PUBLIC_BRANDED_MODELS.map((m) => m.id),
+  ...FREE_MODEL_SLOTS.map((s) => s.id),
+];
 /** Old upstream id -> DeepCode name (requests naming the upstream id are mapped). */
 export const BRANDED_BY_UPSTREAM: Readonly<Record<string, string>> = Object.fromEntries(
   PUBLIC_BRANDED_MODELS.map((m) => [m.upstreamModel, m.id]),

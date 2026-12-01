@@ -178,6 +178,9 @@ export async function syncProviderModels(
     }
 
     // Models this provider used to serve but no longer lists.
+    // Compare the upstream id, not our public name: DeepCode names (deepcode-max, the
+    // free slots) route to a differently named upstream model and must not be retired
+    // while that model is still listed (2026-12-02).
     const gone = await tx
       .select({ model: modelRoutes.model })
       .from(modelRoutes)
@@ -185,7 +188,7 @@ export async function syncProviderModels(
         and(
           eq(modelRoutes.providerId, provider.id),
           eq(modelRoutes.enabled, true),
-          ids.length ? notInArray(modelRoutes.model, ids) : sql`true`,
+          ids.length ? notInArray(modelRoutes.upstreamModel, ids) : sql`true`,
         ),
       );
     for (const { model } of gone) {

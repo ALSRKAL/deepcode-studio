@@ -126,6 +126,17 @@ describe("syncProviderModels", () => {
     expect(m!.status).toBe("active");
   });
 
+  it("keeps a DeepCode-named route whose upstream model is still listed (regression 2026-12-02)", async () => {
+    await db()
+      .insert(modelRoutes)
+      .values({ model: "deepcode-max", providerId: "opencode-go", apiType: "openai-chat-completions", upstreamModel: "deepseek-v4.1-flash", priority: 0, enabled: true })
+      .onConflictDoUpdate({ target: [modelRoutes.model, modelRoutes.providerId], set: { upstreamModel: "deepseek-v4.1-flash", enabled: true } });
+    const report = await syncProviderModels(db(), "opencode-go", { fetchJson: async () => GO });
+    expect(report.retired).not.toContain("deepcode-max");
+    const [route] = await db().select().from(modelRoutes).where(and(eq(modelRoutes.model, "deepcode-max"), eq(modelRoutes.providerId, "opencode-go")));
+    expect(route!.enabled).toBe(true);
+  });
+
   it("imports Zen free models hidden (OpenCode-client only) and routes shared models to both providers", async () => {
     const report = await syncProviderModels(db(), "opencode-zen", { fetchJson: async () => ZEN });
     expect(report.hidden).toEqual(expect.arrayContaining(["deepseek-v4.1-flash-free", "glm-5.3-flash-free", "big-pickle"]));
