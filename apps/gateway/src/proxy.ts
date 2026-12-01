@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { request, type Agent, type Dispatcher } from "undici";
 import { BRANDED_BY_UPSTREAM, FREE_MODEL_SLOTS, OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS } from "@deepcode/db";
 import { fitReasoningEffort } from "./freeModelSync.js";
+import { addIdentityNote, DEEPCODE_DISPLAY_NAMES, rewriteModelName } from "./identity.js";
 import {
   computeCredits,
   percentUsed,
@@ -179,8 +180,8 @@ export async function handleProxy(
     let model = fast ? requestedModel.slice(FAST_PREFIX.length) : requestedModel;
     // Public models carry DeepCode names (2026-12-02). Apps and saved sessions that still
     // name the upstream model keep working: map it to the branded name the plan lists.
-    const branded = BRANDED_BY_UPSTREAM[model];
-    if (branded && !sub.plan.allowedModels.includes(model) && sub.plan.allowedModels.includes(branded)) model = branded;
+    const branded = BRANDED_BY_UPSTREAM[model]?.find((b) => sub.plan.allowedModels.includes(b));
+    if (branded && !sub.plan.allowedModels.includes(model)) model = branded;
     // Defense in depth: the Synthetic branded models belong to the owner's private
     // plan. Even if a public plan is misconfigured to list one, it stays owner-only.
     if (OWNER_ONLY_MODELS.has(model) && sub.plan.id !== OWNER_PLAN_ID) {
@@ -205,6 +206,10 @@ export async function handleProxy(
     if (adapter.apiType === "google-generative-ai" && stream && ctx.query.get("alt") !== "sse") {
       throw new GatewayHttpError("bad_request", "Streaming requires alt=sse.");
     }
+
+    // DeepCode names answer as themselves (identity.ts).
+    const displayName = DEEPCODE_DISPLAY_NAMES[model];
+    if (displayName) addIdentityNote(json, adapter.apiType, displayName);
 
     const inputEstimate = estimateInputTokens(json);
     deps.metrics?.observeInput(model, inputEstimate);
@@ -357,7 +362,7 @@ export async function handleProxy(
       });
       if (!reported) log.warn("upstream returned no usage; charged an estimate", { model });
       await cleanup();
-      return new Response(text, {
+      return new Response(rewriteModelName(text, upstream.route.upstreamModel, model), {
         status: upstream.res.statusCode,
         headers: {
           "content-type": assembled ? "application/json" : contentType || "application/json",
@@ -769,8 +774,9 @@ function streamResponse(
       const { forward, terminal } = state.onEvent(ev);
       if (!forward) continue;
       // Once a terminal event is held, everything after it is held too, to keep order.
-      if (terminal || held.length > 0) held.push(ev.raw);
-      else out.push(ev.raw);
+      const raw = rewriteModelName(ev.raw, s.upstream.route.upstreamModel, s.base.model);
+      if (terminal || held.length > 0) held.push(raw);
+      else out.push(raw);
     }
   };
 

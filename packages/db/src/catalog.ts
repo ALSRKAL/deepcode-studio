@@ -201,17 +201,59 @@ export interface PublicBrandedModel {
   contextWindow: number;
   sortOrder: number;
   badge?: "recommended" | "new";
+  /** Plans whose users get this name (one tier name per plan). */
+  plans: readonly string[];
 }
+/**
+ * One DeepSeek model, a stronger name on each plan (owner request 2026-12-02): an
+ * upgrade should feel like an upgrade. Beyond the name the tiers differ for real:
+ * reasoning levels in the app (Flow/Plus up to "high", Max/Ultra up to "max"), the
+ * plan's output cap (32K / 64K), requests per minute and parallel streams.
+ */
 export const PUBLIC_BRANDED_MODELS: readonly PublicBrandedModel[] = [
   {
-    id: "deepcode-max",
-    displayName: "DeepCode Max",
-    description: "Our strongest model for reasoning, coding and long agent tasks.",
+    id: "deepcode-flow",
+    displayName: "DeepCode Flow",
+    description: "Smart, fast agent model for everyday coding.",
     upstreamModel: "deepseek-v4.1-flash",
     free: false,
     contextWindow: 1_000_000,
     sortOrder: 1,
     badge: "recommended",
+    plans: ["free", "trial"],
+  },
+  {
+    id: "deepcode-plus",
+    displayName: "DeepCode Plus",
+    description: "Sharper reasoning for daily development.",
+    upstreamModel: "deepseek-v4.1-flash",
+    free: false,
+    contextWindow: 1_000_000,
+    sortOrder: 1,
+    badge: "recommended",
+    plans: ["starter-monthly"],
+  },
+  {
+    id: "deepcode-max",
+    displayName: "DeepCode Max",
+    description: "Deep reasoning for complex, multi-file work.",
+    upstreamModel: "deepseek-v4.1-flash",
+    free: false,
+    contextWindow: 1_000_000,
+    sortOrder: 1,
+    badge: "recommended",
+    plans: ["pro-monthly"],
+  },
+  {
+    id: "deepcode-ultra",
+    displayName: "DeepCode Ultra",
+    description: "Our flagship: maximum reasoning for the hardest tasks.",
+    upstreamModel: "deepseek-v4.1-flash",
+    free: false,
+    contextWindow: 1_000_000,
+    sortOrder: 1,
+    badge: "recommended",
+    plans: ["team-monthly", "owner"],
   },
 ];
 /**
@@ -226,13 +268,21 @@ export const FREE_MODEL_SLOTS: ReadonlyArray<{ id: string; displayName: string }
   { id: "deepcode-nova", displayName: "DeepCode Nova" },
   { id: "deepcode-pulse", displayName: "DeepCode Pulse" },
 ];
-export const PUBLIC_MODELS: readonly string[] = [
-  ...PUBLIC_BRANDED_MODELS.map((m) => m.id),
-  ...FREE_MODEL_SLOTS.map((s) => s.id),
-];
-/** Old upstream id -> DeepCode name (requests naming the upstream id are mapped). */
-export const BRANDED_BY_UPSTREAM: Readonly<Record<string, string>> = Object.fromEntries(
-  PUBLIC_BRANDED_MODELS.map((m) => [m.upstreamModel, m.id]),
+const FREE_SLOT_IDS = FREE_MODEL_SLOTS.map((s) => s.id);
+/** A plan's models: its DeepSeek tier name first (the app's default), then the free slots. */
+export function publicModelsFor(planId: string): string[] {
+  const tier = PUBLIC_BRANDED_MODELS.find((m) => m.plans.includes(planId));
+  return [...(tier ? [tier.id] : []), ...FREE_SLOT_IDS];
+}
+/** Every public DeepCode name (all tiers and slots). */
+export const PUBLIC_MODELS: readonly string[] = [...PUBLIC_BRANDED_MODELS.map((m) => m.id), ...FREE_SLOT_IDS];
+/** Upstream id -> its DeepCode names (requests naming the upstream id are mapped to the plan's one). */
+export const BRANDED_BY_UPSTREAM: Readonly<Record<string, readonly string[]>> = PUBLIC_BRANDED_MODELS.reduce<Record<string, string[]>>(
+  (acc, m) => {
+    (acc[m.upstreamModel] ??= []).push(m.id);
+    return acc;
+  },
+  {},
 );
 /** Requests per minute per public plan (owner decision 2026-12-02). */
 export const PUBLIC_PLAN_RPM = { free: 25, trial: 25, "starter-monthly": 45, "pro-monthly": 80, "team-monthly": 150 } as const;
@@ -307,21 +357,21 @@ export const OWNER_SYNTHETIC_MODELS = [
   "deepcode-coder-pro",
   "deepcode-architect",
 ] as const;
-export const OWNER_MODELS = [...new Set<string>([...PUBLIC_MODELS, ...GO_TEAM_MODELS, ...OWNER_SYNTHETIC_MODELS])];
+export const OWNER_MODELS = [...new Set<string>([...publicModelsFor("owner"), ...GO_TEAM_MODELS, ...OWNER_SYNTHETIC_MODELS])];
 
 /** Hosted Go-only public plan layout (owner decision 2026-11-23). */
 export const GO_PLAN_LAYOUT: Record<string, { creditsPerPeriod: number; allowedModels: string[] }> = {
   "starter-monthly": {
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["starter-monthly"],
-    allowedModels: [...PUBLIC_MODELS],
+    allowedModels: publicModelsFor("starter-monthly"),
   },
   "pro-monthly": {
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["pro-monthly"],
-    allowedModels: [...PUBLIC_MODELS],
+    allowedModels: publicModelsFor("pro-monthly"),
   },
   "team-monthly": {
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["team-monthly"],
-    allowedModels: [...PUBLIC_MODELS],
+    allowedModels: publicModelsFor("team-monthly"),
   },
 };
 
@@ -359,7 +409,7 @@ export const PLACEHOLDER_PLANS = [
     creditsPerPeriod: GO_FREE_PLAN_CREDITS,
     rpmLimit: PUBLIC_PLAN_RPM.free,
     maxConcurrentStreams: 2,
-    allowedModels: [...PUBLIC_MODELS],
+    allowedModels: publicModelsFor("free"),
     maxOutputTokens: 32_768,
     maxDevices: 1,
     maxKeys: 1,
@@ -374,7 +424,7 @@ export const PLACEHOLDER_PLANS = [
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["starter-monthly"],
     rpmLimit: PUBLIC_PLAN_RPM["starter-monthly"],
     maxConcurrentStreams: 3,
-    allowedModels: [...PUBLIC_MODELS],
+    allowedModels: publicModelsFor("starter-monthly"),
     maxOutputTokens: 32_768,
     maxDevices: 2,
     sortOrder: 1,
@@ -388,7 +438,7 @@ export const PLACEHOLDER_PLANS = [
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["pro-monthly"],
     rpmLimit: PUBLIC_PLAN_RPM["pro-monthly"],
     maxConcurrentStreams: 4,
-    allowedModels: [...PUBLIC_MODELS],
+    allowedModels: publicModelsFor("pro-monthly"),
     maxOutputTokens: 64_000,
     maxDevices: 3,
     sortOrder: 2,
@@ -402,7 +452,7 @@ export const PLACEHOLDER_PLANS = [
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["team-monthly"],
     rpmLimit: PUBLIC_PLAN_RPM["team-monthly"],
     maxConcurrentStreams: 8,
-    allowedModels: [...PUBLIC_MODELS],
+    allowedModels: publicModelsFor("team-monthly"),
     maxOutputTokens: 64_000,
     maxDevices: 10,
     sortOrder: 3,
@@ -524,7 +574,7 @@ export interface PlanLayout {
 // so trial usage never draws down Synthetic's weekly credit.
 // The 24-hour trial keeps the two free plan models plus the limited-time HungerG
 // Free reasoning model (owner decision 2026-11-24).
-const TRIAL_MODELS = PUBLIC_MODELS;
+const TRIAL_MODELS = publicModelsFor("trial");
 // Synthetic layouts are kept for the owner's private plan/reference only; public
 // plans are Go-only (GO_PLAN_LAYOUT above).
 const STARTER_MODELS = [

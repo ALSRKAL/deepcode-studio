@@ -234,8 +234,8 @@ describe("Synthetic: units", () => {
   });
 
   it("trial runs on the public DeepCode models; paid layouts only reference real models", async () => {
-    const { PUBLIC_MODELS, SYNTHETIC_PLAN_LAYOUT, TRIAL_PLAN } = await import("@deepcode/db");
-    expect([...TRIAL_PLAN.allowedModels]).toEqual([...PUBLIC_MODELS]);
+    const { publicModelsFor, SYNTHETIC_PLAN_LAYOUT, TRIAL_PLAN } = await import("@deepcode/db");
+    expect([...TRIAL_PLAN.allowedModels]).toEqual(publicModelsFor("trial"));
     const ids = new Set(SYNTHETIC_MODELS.map((m) => m.id));
     for (const p of Object.values(SYNTHETIC_PLAN_LAYOUT)) for (const m of p.allowedModels) expect(ids.has(m)).toBe(true);
     expect(SYNTHETIC_PLAN_LAYOUT["starter-monthly"]!.allowedModels).not.toContain("deepcode-architect");
