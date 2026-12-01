@@ -632,6 +632,47 @@ describe("routing across subscriptions by remaining quota (2026-11-21)", () => {
   });
 });
 
+describe("images the provider cannot read (2026-12-02)", () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(24).fill(0)]).toString("base64");
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>').toString("base64");
+  const messages = [
+    { role: "user", content: [{ type: "text", text: "look" }, { type: "image_url", image_url: { url: `data:image/png;base64,${png}` } }] },
+    { role: "assistant", content: "ok" },
+    { role: "user", content: [{ type: "image_url", image_url: { url: `data:image/svg+xml;base64,${svg}` } }] },
+  ];
+
+  it("G-43: an unsupported image is replaced by a note before it reaches the provider", async () => {
+    const t = await createTenant(h);
+    const res = await call(h, t, "chat", { stream: false, body: { messages } });
+    expect(res.status).toBe(200);
+    const sent = JSON.stringify(h.mock.requestsFor(t.poolSecrets[0]!)[0]!.body);
+    expect(sent).not.toContain("svg");
+    expect(sent).toContain(`data:image/png;base64,${png}`);
+    expect(sent).toContain("its format is not supported");
+  });
+
+  it("G-44: when the provider still refuses an image, the gateway retries once without images", async () => {
+    const t = await createTenant(h);
+    h.mock.script(t.poolSecrets[0]!, {
+      status: 400,
+      body: JSON.stringify({
+        error: {
+          message:
+            "[invalid_request_error] .messages[0]: You have uploaded an unsupported image. Please make sure your image is valid and has one of the following formats: webp, png, jpeg, and gif.",
+          type: "invalid_request_error",
+        },
+      }),
+    });
+    const res = await call(h, t, "chat", { stream: false, body: { messages } });
+    expect(res.status).toBe(200);
+    const reqs = h.mock.requestsFor(t.poolSecrets[0]!);
+    expect(reqs).toHaveLength(2);
+    expect(JSON.stringify(reqs[0]!.body)).toContain("image_url");
+    expect(JSON.stringify(reqs[1]!.body)).not.toContain("image_url");
+    expect(JSON.stringify(reqs[1]!.body)).toContain("the model provider rejected it");
+  });
+});
+
 describe("subscription status and cache invalidation", () => {
   it("G-26: status for active, exhausted, expired and suspended accounts", async () => {
     const get = (t: { apiKey: string; ip: string }) =>
@@ -857,7 +898,10 @@ describe("misc", () => {
   // Customer report 2026-11-18: "Request body too large" (413) killed long sessions full of screenshots.
   it("an oversized session is shrunk: older images become a note, the newest stay, the turn succeeds", async () => {
     const t = await createTenant(h);
-    const img = (n: number) => ({ type: "image_url", image_url: { url: `data:image/png;base64,${String(n).repeat(400 * 1024)}` } });
+    // A real PNG header (12 bytes = 16 base64 chars) so the image sanitizer keeps it; the
+    // digits after it only add size.
+    const pngHead = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64");
+    const img = (n: number) => ({ type: "image_url", image_url: { url: `data:image/png;base64,${pngHead}${String(n).repeat(400 * 1024)}` } });
     const messages = [0, 1, 2, 3, 4].map((n) => ({ role: "user", content: [{ type: "text", text: `shot ${n}` }, img(n)] }));
     const res = await call(h, t, "chat", { stream: false, body: { messages } });
     expect(res.status).toBe(200);

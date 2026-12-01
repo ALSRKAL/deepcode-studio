@@ -17,6 +17,7 @@ import type { Catalog, Route } from "./catalog.js";
 import type { GatewayConfig } from "./config.js";
 import { errorResponse, GatewayHttpError } from "./errors.js";
 import { contextTooLargeMessage, shrinkToFit } from "./oversize.js";
+import { isImageRejection, sanitizeImages } from "./imageSanitize.js";
 import {
   clientIp,
   parseRetryAfter,
@@ -150,6 +151,10 @@ export async function handleProxy(
     const read = await readJsonBody(c.req.raw, deps.config.maxRequestBodyHardBytes);
     const json = read.json;
     let bytes = read.bytes;
+    // One image the provider cannot read used to kill the whole conversation: every later
+    // turn re-sent it and failed (imageSanitize.ts). Fix its type or swap it for a note.
+    const images = sanitizeImages(json);
+    if (images.removed > 0 || images.retyped > 0) log.info("images sanitized", { ...images });
     if (bytes > deps.config.maxRequestBodyBytes) {
       const shrunk = shrinkToFit(json, deps.config.maxRequestBodyBytes);
       if (!shrunk.ok) throw new GatewayHttpError("context_length_exceeded", contextTooLargeMessage(shrunk.bytes));
@@ -390,6 +395,7 @@ async function dispatch(
 ): Promise<Upstream> {
   const exclude = new Set<string>();
   let attempts = 0;
+  let imagesStripped = false;
   let soonestCooldownMs = -1;
 
   for (const [routeIndex, route] of opts.routes.entries()) {
@@ -547,6 +553,18 @@ async function dispatch(
       // field this upstream model does not accept ("Unrecognized request argument
       // supplied: thinking"). Drop that one optional field, remember it for the model,
       // and resend on the same key instead of failing the user's request.
+      // The provider still refused an image (a format we did not catch, a corrupt file):
+      // resend once with every image replaced by a note, so the agent keeps going.
+      if (status === 400 && !imagesStripped && isImageRejection(text)) {
+        imagesStripped = true;
+        const stripped = sanitizeImages(ctx.body, "strip");
+        if (stripped.removed > 0) {
+          opts.log.warn("upstream rejected an image; retrying without images", { removed: stripped.removed, model: opts.model });
+          exclude.delete(key.id);
+          attempts -= 1;
+          continue;
+        }
+      }
       const unsupported = status === 400 ? unsupportedOptionalParam(text) : null;
       if (unsupported && unsupported in prepared.body && !droppedParams(route.provider.id, route.upstreamModel).has(unsupported)) {
         rememberDroppedParam(route.provider.id, route.upstreamModel, unsupported);
