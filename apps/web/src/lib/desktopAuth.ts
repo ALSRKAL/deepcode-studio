@@ -120,7 +120,7 @@ export async function exchangeDesktopCode(
     // One free trial per computer (2026-12-02): people opened new accounts on the same
     // machine to restart the trial. The first account whose trial reaches a computer
     // claims its fingerprint; a later account's trial ends there and the gateway moves
-    // it to the Free plan. Apps older than v0.1.19 send no fingerprint; the gateway does
+    // it to the Free plan. Apps older than v0.1.24 send no fingerprint; the gateway does
     // not let a trial run from such a device (see the gateway's auth).
     const fingerprint = input.device.fingerprint;
     if (sub && sub.s.status === "trialing" && fingerprint) {

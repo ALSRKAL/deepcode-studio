@@ -40,32 +40,29 @@ export interface AuthSnapshot {
   subscription: SubscriptionSnapshot | null;
   /**
    * True when this key may spend a free trial: a desktop key whose device sent a
-   * computer fingerprint (desktop >= v0.1.19). One trial per computer is enforced at
+   * computer fingerprint (desktop >= v0.1.24). One trial per computer is enforced at
    * sign-in (web: trial_claims); this closes the two side doors, dashboard API keys and
    * old app versions that cannot prove which computer they run on (2026-12-02).
    */
   trialDeviceVerified: boolean;
   /**
-   * Desktop apps older than v0.1.19 only know the upstream model ids, so their model
+   * Desktop apps older than v0.1.24 only know the upstream model ids, so their model
    * list shows those; their requests are mapped to the DeepCode names (2026-12-02).
    */
   legacyModelNames: boolean;
 }
 
-/** First desktop version that knows the DeepCode model names. */
-export const BRANDED_MODELS_MIN_APP = "0.1.19";
+/**
+ * First desktop build that knows the DeepCode model names (v0.1.24). The app reports
+ * its version as `<upstream>-<YYYYMMDD>.<build>`, e.g. `3.16.2-20261124.474` for v0.1.23,
+ * where build is the commit count, so builds are compared by that number.
+ */
+export const BRANDED_MODELS_MIN_BUILD = 479;
 
-/** True when `version` (e.g. "0.1.19", "v0.1.20-beta") is at least `min`. Unknown = false. */
-export function appVersionAtLeast(version: string | null | undefined, min: string): boolean {
-  const parse = (v: string) => v.replace(/^v/, "").split(/[.-]/).slice(0, 3).map((n) => Number.parseInt(n, 10));
-  if (!version) return false;
-  const a = parse(version);
-  const b = parse(min);
-  if (a.some((n) => Number.isNaN(n))) return false;
-  for (let i = 0; i < 3; i += 1) {
-    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
-  }
-  return true;
+/** True when a desktop version string carries a build number of at least `minBuild`. Unknown = false. */
+export function desktopBuildAtLeast(version: string | null | undefined, minBuild: number): boolean {
+  const m = /-(\d{8})\.(\d+)$/.exec(version?.trim() ?? "");
+  return m ? Number(m[2]) >= minBuild : false;
 }
 
 const NEGATIVE = "none";
@@ -164,7 +161,7 @@ async function loadSnapshot(db: Database, keyHash: string, now: number): Promise
       .where(eq(devices.id, row.key.deviceId))
       .limit(1);
     trialDeviceVerified = sub?.s.status === "trialing" && Boolean(device?.fingerprint);
-    legacyModelNames = !appVersionAtLeast(device?.appVersion, BRANDED_MODELS_MIN_APP);
+    legacyModelNames = !desktopBuildAtLeast(device?.appVersion, BRANDED_MODELS_MIN_BUILD);
   }
 
   return {
@@ -353,7 +350,7 @@ export function assertCanSpend(snapshot: AuthSnapshot, now: number, webOrigin: s
   if (!reason && snapshot.subscription?.status === "trialing" && !snapshot.trialDeviceVerified) {
     throw new GatewayHttpError(
       "subscription_expired",
-      "The free trial works only in the latest DeepCode Studio desktop app (v0.1.19 or newer). Update the app and sign in again, or choose a plan.",
+      "The free trial works only in the latest DeepCode Studio desktop app (v0.1.24 or newer). Update the app and sign in again, or choose a plan.",
       { renewUrl: renewUrl(webOrigin, "expired") },
     );
   }

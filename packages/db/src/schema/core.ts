@@ -162,7 +162,7 @@ export const devices = pgTable(
     /**
      * SHA-256 of the OS machine id (Linux machine-id, Windows MachineGuid, macOS
      * IOPlatformUUID), hashed by the desktop app; the raw id never leaves the computer.
-     * Null for app versions older than v0.1.19. Used to allow one free trial per computer.
+     * Null for app versions older than v0.1.24. Used to allow one free trial per computer.
      */
     fingerprint: text("fingerprint"),
     lastSeenAt: ts("last_seen_at"),

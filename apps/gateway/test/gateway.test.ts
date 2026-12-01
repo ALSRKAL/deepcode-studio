@@ -696,7 +696,7 @@ describe("one free trial per computer (2026-12-02)", () => {
     const t = await createTenant(h, { subscription: { status: "trialing" } });
     const err = await errorOf(await call(h, t, "chat", { stream: false }));
     expect(err.code).toBe("subscription_expired");
-    expect(err.body.error.message).toMatch(/desktop app/);
+    expect(err.body.error.message).toMatch(/desktop app \(v0\.1\.24/);
   });
 
   it("G-46: a trial cannot be spent from an app that sends no computer fingerprint", async () => {
@@ -768,7 +768,7 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
     expect(s.requests!.resetsInSec).toBeLessThanOrEqual(60);
   });
 
-  it("G-54: apps older than v0.1.19 are listed the upstream ids, newer apps the DeepCode names", async () => {
+  it("G-54: apps older than v0.1.24 are listed the upstream ids, newer apps the DeepCode names", async () => {
     const t = await createTenant(h);
     const db = h.gw.deps.db;
     for (const model of ["deepcode-max", "deepseek-v4.1-flash"]) {
@@ -796,11 +796,11 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
       const res = await h.gw.app.request("/v1/models", { headers: { authorization: `Bearer ${key}`, "x-forwarded-for": t.ip } });
       return ((await res.json()) as { data: Array<{ id: string }> }).data.map((m) => m.id);
     };
-    const oldKey = await keyFor("0.1.17");
+    const oldKey = await keyFor("3.16.2-20261124.474");
     expect(await listed(oldKey)).toEqual(["deepseek-v4.1-flash"]);
     // The old app's request under the upstream id is served (mapped to DeepCode Max).
     expect((await call(h, t, "chat", { stream: false, key: oldKey, model: "deepseek-v4.1-flash" })).status).toBe(200);
-    expect(await listed(await keyFor("0.1.19"))).toEqual(["deepcode-max"]);
+    expect(await listed(await keyFor("3.16.2-20261202.479"))).toEqual(["deepcode-max"]);
     expect(await listed(t.apiKey)).toEqual(["deepcode-max"]);
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { orderRoutes } from "../src/routeOrder.js";
-import { appVersionAtLeast } from "../src/auth.js";
+import { desktopBuildAtLeast } from "../src/auth.js";
 
 const route = (id: string, isFallback = false) => ({ id, provider: { id, isFallback } });
 const ids = (routes: Array<{ id: string }>) => routes.map((r) => r.id);
@@ -65,14 +65,13 @@ describe("orderRoutes", () => {
 });
 
 
-describe("appVersionAtLeast", () => {
-  it("compares desktop versions numerically", () => {
-    expect(appVersionAtLeast("0.1.19", "0.1.19")).toBe(true);
-    expect(appVersionAtLeast("v0.1.20", "0.1.19")).toBe(true);
-    expect(appVersionAtLeast("0.2.0", "0.1.19")).toBe(true);
-    expect(appVersionAtLeast("0.1.9", "0.1.19")).toBe(false);
-    expect(appVersionAtLeast("0.1.18", "0.1.19")).toBe(false);
-    expect(appVersionAtLeast(null, "0.1.19")).toBe(false);
-    expect(appVersionAtLeast("dev", "0.1.19")).toBe(false);
+describe("desktopBuildAtLeast", () => {
+  it("compares the build number of the desktop version string", () => {
+    expect(desktopBuildAtLeast("3.16.2-20261124.474", 479)).toBe(false); // v0.1.23
+    expect(desktopBuildAtLeast("3.16.2-20261202.479", 479)).toBe(true);
+    expect(desktopBuildAtLeast("3.17.0-20261210.501", 479)).toBe(true);
+    expect(desktopBuildAtLeast("0.1.24", 479)).toBe(false);
+    expect(desktopBuildAtLeast(null, 479)).toBe(false);
+    expect(desktopBuildAtLeast("dev", 479)).toBe(false);
   });
 });
