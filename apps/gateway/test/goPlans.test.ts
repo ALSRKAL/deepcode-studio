@@ -42,8 +42,8 @@ describe("public plan distribution", () => {
     expect(PUBLIC_BRANDED_MODELS.find((m) => m.id === "deepcode-pro")!.upstreamModel).toBe("deepseek-v4.1-flash");
   });
 
-  it("RPM steps 10 / 20 / 40 / 80 and Team has 10M credits", () => {
-    expect([PUBLIC_PLAN_RPM.free, PUBLIC_PLAN_RPM["starter-monthly"], PUBLIC_PLAN_RPM["pro-monthly"], PUBLIC_PLAN_RPM["team-monthly"]]).toEqual([10, 20, 40, 80]);
+  it("RPM steps 25 / 45 / 80 / 150 and Team has 10M credits", () => {
+    expect([PUBLIC_PLAN_RPM.free, PUBLIC_PLAN_RPM["starter-monthly"], PUBLIC_PLAN_RPM["pro-monthly"], PUBLIC_PLAN_RPM["team-monthly"]]).toEqual([25, 45, 80, 150]);
     expect(GO_PUBLIC_PLAN_CREDITS["team-monthly"]).toBe(10_000_000);
   });
 

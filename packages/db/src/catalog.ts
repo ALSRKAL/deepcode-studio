@@ -238,7 +238,7 @@ export const BRANDED_BY_UPSTREAM: Readonly<Record<string, string>> = Object.from
   PUBLIC_BRANDED_MODELS.map((m) => [m.upstreamModel, m.id]),
 );
 /** Requests per minute per public plan (owner decision 2026-12-02). */
-export const PUBLIC_PLAN_RPM = { free: 10, trial: 10, "starter-monthly": 20, "pro-monthly": 40, "team-monthly": 80 } as const;
+export const PUBLIC_PLAN_RPM = { free: 25, trial: 25, "starter-monthly": 45, "pro-monthly": 80, "team-monthly": 150 } as const;
 /**
  * Parallel streams per public plan. Free was 1, so a sub-agent or a reconnect that
  * arrived before the dropped stream freed its slot got a 429 and stopped the agent.
@@ -360,7 +360,7 @@ export const PLACEHOLDER_PLANS = [
     nameAr: "مجاني",
     priceCents: 0,
     creditsPerPeriod: GO_FREE_PLAN_CREDITS,
-    rpmLimit: 10,
+    rpmLimit: PUBLIC_PLAN_RPM.free,
     maxConcurrentStreams: 2,
     allowedModels: [...PUBLIC_MODELS],
     maxOutputTokens: 32_768,
@@ -375,7 +375,7 @@ export const PLACEHOLDER_PLANS = [
     nameAr: "المبتدئ",
     priceCents: 1_000,
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["starter-monthly"],
-    rpmLimit: 20,
+    rpmLimit: PUBLIC_PLAN_RPM["starter-monthly"],
     maxConcurrentStreams: 3,
     allowedModels: [...PUBLIC_MODELS],
     maxOutputTokens: 32_768,
@@ -389,7 +389,7 @@ export const PLACEHOLDER_PLANS = [
     nameAr: "احترافي",
     priceCents: 3_000,
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["pro-monthly"],
-    rpmLimit: 40,
+    rpmLimit: PUBLIC_PLAN_RPM["pro-monthly"],
     maxConcurrentStreams: 4,
     allowedModels: [...PUBLIC_MODELS],
     maxOutputTokens: 64_000,
@@ -403,7 +403,7 @@ export const PLACEHOLDER_PLANS = [
     nameAr: "الفريق",
     priceCents: 8_000,
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["team-monthly"],
-    rpmLimit: 80,
+    rpmLimit: PUBLIC_PLAN_RPM["team-monthly"],
     maxConcurrentStreams: 8,
     allowedModels: [...PUBLIC_MODELS],
     maxOutputTokens: 64_000,
