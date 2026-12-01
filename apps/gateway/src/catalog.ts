@@ -18,7 +18,7 @@ export interface ModelInfo {
   contextWindow: number | null;
   maxOutputTokens: number | null;
   inputModalities: string[];
-  capabilities: { tools?: boolean; reasoning?: boolean; vision?: boolean; structuredOutput?: boolean };
+  capabilities: { tools?: boolean; reasoning?: boolean; vision?: boolean; structuredOutput?: boolean; efforts?: string[] };
   free: boolean;
   badge: string | null;
   sortOrder: number;

@@ -93,11 +93,11 @@ export const CATALOG_MODELS: CatalogModel[] = [
   // OpenAI Chat Completions
   { id: "glm-5.3-flash", apiType: "openai-chat-completions", usd: [0.15, 0.5, 0.03], verified: true },
   { id: "glm-5.3", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
-  { id: "glm-5.2", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
   { id: "kimi-k3.1-pro", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
   { id: "kimi-k3", apiType: "openai-chat-completions", usd: [3, 15, 0.3], verified: true },
   { id: "kimi-k2.7-code", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
-  { id: "longcat-2.0", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
+  { id: "longcat-2.5", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
+  { id: "hungerg-free", apiType: "openai-chat-completions", usd: [0, 0, 0], verified: true, free: true },
   { id: "deepseek-v4.1-flash", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
   { id: "deepseek-v4-pro", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
   { id: "mimo-v2.6-flash", apiType: "openai-chat-completions", usd: PLACEHOLDER, verified: false },
@@ -112,6 +112,8 @@ export const CATALOG_MODELS: CatalogModel[] = [
   { id: "beam-free", apiType: "openai-chat-completions", usd: [0, 0, 0], verified: true, free: true },
   { id: "iceman-contributor-free", apiType: "openai-chat-completions", usd: [0, 0, 0], verified: true, free: true, trainsOnPrompts: true },
   { id: "longcat-2.5-free", apiType: "openai-chat-completions", usd: [0, 0, 0], verified: true, free: true },
+  // Free tier (owner decision 2026-11-23): Hy4 Flash Free costs $0 on Go.
+  { id: "hy4-flash-free", apiType: "openai-chat-completions", usd: [0, 0, 0], verified: true, free: true },
 ];
 
 export const usdPerMTokToCredits = (usd: number) => Math.round(usd * 1_000_000);
@@ -138,12 +140,13 @@ export interface GoModelPrice {
 export const GO_KEY_CREDITS = 60_000_000;
 export const GO_MODEL_PRICES: Record<string, GoModelPrice> = {
   "beam-free": { usd: [0, 0, 0], monthlyLimitUsd: null, tier: "free" },
+  "hy4-flash-free": { usd: [0, 0, 0], monthlyLimitUsd: null, tier: "free" },
   "longcat-2.5-free": { usd: [0, 0, 0], monthlyLimitUsd: null, tier: "free" },
   "deepseek-v4.1-flash": { usd: [0.3, 1.2, 0.006], monthlyLimitUsd: 100, tier: "economy" },
+  "hungerg-free": { usd: [0, 0, 0], monthlyLimitUsd: null, tier: "free" },
   "glm-5.3-flash": { usd: [0.15, 0.5, 0.03], monthlyLimitUsd: 60, tier: "economy" },
-  "glm-5.2": { usd: [1.4, 4.4, 0.26], monthlyLimitUsd: 60, tier: "economy" },
   "kimi-k2.7-code": { usd: [0.95, 4, 0.19], monthlyLimitUsd: 60, tier: "economy" },
-  "longcat-2.0": { usd: [0.3, 1.2, 0.006], monthlyLimitUsd: 60, tier: "economy" },
+  "longcat-2.5": { usd: [0.3, 1.2, 0.006], monthlyLimitUsd: 60, tier: "economy" },
   "mimo-v2.6-flash": { usd: [0.14, 0.28, 0.0028], monthlyLimitUsd: 60, tier: "economy" },
   "mimo-v2.5": { usd: [0.14, 0.28, 0.0028], monthlyLimitUsd: 60, tier: "economy" },
   "minimax-m3": { usd: [0.3, 1.2, 0.06], monthlyLimitUsd: 60, tier: "economy" },
@@ -175,22 +178,226 @@ export function goWeightedCredits(price: GoModelPrice): [number, number, number]
   return price.usd.map((usd) => usdPerMTokToCredits(usd * weight)) as [number, number, number];
 }
 
-const goModelsOfTiers = (tiers: GoTier[]) =>
-  Object.entries(GO_MODEL_PRICES)
-    .filter(([, p]) => tiers.includes(p.tier))
-    .map(([id]) => id);
+/**
+ * Free tier (owner decision 2026-11-23): OpenCode Go only, so free usage never
+ * draws down Synthetic. `hy4-flash-free` is $0; `deepseek-v4.1-flash` is the paid
+ * fallback for harder tasks and is metered against the free plan's credits.
+ */
+export const GO_FREE_MODELS = ["hy4-flash-free", "deepseek-v4.1-flash"] as const;
+export const GO_FREE_PLAN_CREDITS = 1_500_000;
 
-/** Hosted plan layout (owner decision 2026-11-16): credits sized against GO_KEY_CREDITS. */
+/**
+ * Public models carry DeepCode names (owner decision 2026-12-02): every public plan
+ * offers DeepCode Max plus the free slots, and users never see the upstream name. Plans differ
+ * by credits, requests per minute and parallel streams. The gateway maps the old
+ * upstream ids to these names, so older apps and saved sessions keep working.
+ */
+export interface PublicBrandedModel {
+  id: string;
+  displayName: string;
+  description: string;
+  upstreamModel: string;
+  free: boolean;
+  contextWindow: number;
+  sortOrder: number;
+  badge?: "recommended" | "new";
+  /** Plans whose users get this name (one tier name per plan). */
+  plans: readonly string[];
+}
+/**
+ * One DeepSeek model, a stronger name on each plan (owner request 2026-12-02): an
+ * upgrade should feel like an upgrade. Beyond the name the tiers differ for real:
+ * reasoning levels in the app (Flow/Plus up to "high", Max/Ultra up to "max"), the
+ * plan's output cap (32K / 64K), requests per minute and parallel streams.
+ */
+export const PUBLIC_BRANDED_MODELS: readonly PublicBrandedModel[] = [
+  {
+    id: "deepcode-flow",
+    displayName: "DeepCode Flow",
+    description: "Smart, fast agent model for everyday coding.",
+    upstreamModel: "deepseek-v4.1-flash",
+    free: false,
+    contextWindow: 1_000_000,
+    sortOrder: 1,
+    badge: "recommended",
+    plans: ["free", "trial"],
+  },
+  {
+    id: "deepcode-plus",
+    displayName: "DeepCode Plus",
+    description: "Sharper reasoning for daily development.",
+    upstreamModel: "deepseek-v4.1-flash",
+    free: false,
+    contextWindow: 1_000_000,
+    sortOrder: 1,
+    badge: "recommended",
+    plans: ["starter-monthly"],
+  },
+  {
+    id: "deepcode-max",
+    displayName: "DeepCode Max",
+    description: "Deep reasoning for complex, multi-file work.",
+    upstreamModel: "deepseek-v4.1-flash",
+    free: false,
+    contextWindow: 1_000_000,
+    sortOrder: 1,
+    badge: "recommended",
+    plans: ["pro-monthly"],
+  },
+  {
+    id: "deepcode-ultra",
+    displayName: "DeepCode Ultra",
+    description: "Our flagship: maximum reasoning for the hardest tasks.",
+    upstreamModel: "deepseek-v4.1-flash",
+    free: false,
+    contextWindow: 1_000_000,
+    sortOrder: 1,
+    badge: "recommended",
+    plans: ["team-monthly", "owner"],
+  },
+];
+/**
+ * Free slots (owner request 2026-12-02): OpenCode Go rotates its free models, so the
+ * app ships these fixed ids and the gateway's free-model sync (freeModelSync.ts) puts
+ * each current free Go model into one, strongest first. A slot without a model is
+ * hidden. Every public plan lists all slots; the catalog decides which ones show.
+ */
+export const FREE_MODEL_SLOTS: ReadonlyArray<{ id: string; displayName: string }> = [
+  { id: "deepcode-swift", displayName: "DeepCode Swift" },
+  { id: "deepcode-spark", displayName: "DeepCode Spark" },
+  { id: "deepcode-nova", displayName: "DeepCode Nova" },
+  { id: "deepcode-pulse", displayName: "DeepCode Pulse" },
+];
+const FREE_SLOT_IDS = FREE_MODEL_SLOTS.map((s) => s.id);
+/** A plan's models: its DeepSeek tier name first (the app's default), then the free slots. */
+export function publicModelsFor(planId: string): string[] {
+  const tier = PUBLIC_BRANDED_MODELS.find((m) => m.plans.includes(planId));
+  return [...(tier ? [tier.id] : []), ...FREE_SLOT_IDS];
+}
+/** Every public DeepCode name (all tiers and slots). */
+export const PUBLIC_MODELS: readonly string[] = [...PUBLIC_BRANDED_MODELS.map((m) => m.id), ...FREE_SLOT_IDS];
+/** Upstream id -> its DeepCode names (requests naming the upstream id are mapped to the plan's one). */
+export const BRANDED_BY_UPSTREAM: Readonly<Record<string, readonly string[]>> = PUBLIC_BRANDED_MODELS.reduce<Record<string, string[]>>(
+  (acc, m) => {
+    (acc[m.upstreamModel] ??= []).push(m.id);
+    return acc;
+  },
+  {},
+);
+/** Requests per minute per public plan (owner decision 2026-12-02). */
+export const PUBLIC_PLAN_RPM = { free: 25, trial: 25, "starter-monthly": 45, "pro-monthly": 80, "team-monthly": 150 } as const;
+/**
+ * Parallel streams per public plan. Free was 1, so a sub-agent or a reconnect that
+ * arrived before the dropped stream freed its slot got a 429 and stopped the agent.
+ */
+export const PUBLIC_PLAN_STREAMS = { free: 2, trial: 2, "starter-monthly": 3, "pro-monthly": 4, "team-monthly": 8 } as const;
+
+/**
+ * Go-only plan distribution (owner decision 2026-11-23). Every public plan runs
+ * on OpenCode Go; Synthetic is reserved for the owner's private plan.
+ *
+ * Capacity: one Go key carries GO_KEY_CREDITS (60M) per month. Two active keys
+ * carry 120M, enough for 10 users on the top plan (10 x team 10M = 100M).
+ */
+export const GO_STARTER_MODELS = [
+  ...GO_FREE_MODELS,
+  "hungerg-free",
+  "glm-5.3-flash",
+  "longcat-2.5",
+  "mimo-v2.6-flash",
+  "minimax-m3",
+  "qwen3.7-plus",
+  "hy4",
+  "hy3",
+  "kimi-k2.7-code",
+] as const;
+export const GO_PRO_MODELS = [
+  ...GO_STARTER_MODELS,
+  "qwen3.8-flash",
+  "hy4-preview",
+  "gemini-4-argon",
+  "minimax-m3.1-flash",
+] as const;
+export const GO_TEAM_MODELS = [
+  ...GO_PRO_MODELS,
+  "glm-5.3",
+  "kimi-k3.1-pro",
+  "kimi-k3",
+  "step-5-preview",
+  "mimo-v2.6-pro",
+  "deepseek-v4-pro",
+  "gpt-6-luna",
+  "gpt-5.6-luna",
+  "claude-haiku-5-5",
+  "grok-4.7",
+  "qwen4-max",
+  "qwen3.8-max",
+] as const;
+
+/**
+ * Monthly credits for the Go-only public plans. One Go key carries 60M credits;
+ * Team is 10M (owner decision 2026-12-02): one key carries 6 Team users; add a
+ * Go key per 6 more. Free models (Swift, Spark) cost no credits.
+ */
+export const GO_PUBLIC_PLAN_CREDITS = {
+  "starter-monthly": 2_500_000,
+  "pro-monthly": 4_000_000,
+  "team-monthly": 10_000_000,
+} as const;
+
+/** Private owner plan: Go models plus the Synthetic branded models. */
+export const OWNER_PLAN_ID = "owner";
+export const OWNER_PLAN_CREDITS = 60_000_000;
+export const OWNER_SYNTHETIC_MODELS = [
+  "deepcode-default",
+  "deepcode-lite",
+  "deepcode-general",
+  "deepcode-fast-agent",
+  "deepcode-mid",
+  "deepcode-coder-pro",
+  "deepcode-architect",
+] as const;
+export const OWNER_MODELS = [...new Set<string>([...publicModelsFor("owner"), ...GO_TEAM_MODELS, ...OWNER_SYNTHETIC_MODELS])];
+
+/** Hosted Go-only public plan layout (owner decision 2026-11-23). */
 export const GO_PLAN_LAYOUT: Record<string, { creditsPerPeriod: number; allowedModels: string[] }> = {
-  "starter-monthly": { creditsPerPeriod: 6_000_000, allowedModels: goModelsOfTiers(["free", "economy"]) },
-  "pro-monthly": { creditsPerPeriod: 20_000_000, allowedModels: goModelsOfTiers(["free", "economy", "mid", "premium"]) },
-  "team-monthly": { creditsPerPeriod: 60_000_000, allowedModels: goModelsOfTiers(["free", "economy", "mid", "premium"]) },
+  "starter-monthly": {
+    creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["starter-monthly"],
+    allowedModels: publicModelsFor("starter-monthly"),
+  },
+  "pro-monthly": {
+    creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["pro-monthly"],
+    allowedModels: publicModelsFor("pro-monthly"),
+  },
+  "team-monthly": {
+    creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["team-monthly"],
+    allowedModels: publicModelsFor("team-monthly"),
+  },
 };
 
-const privateModels = CATALOG_MODELS.filter((m) => !m.trainsOnPrompts);
-const freeModels = privateModels.filter((m) => m.free).map((m) => m.id);
-const cheapModels = [...freeModels, "glm-5.3-flash", "gpt-6-luna", "claude-haiku-5-5", "deepseek-v4.1-flash"];
-const allPrivate = privateModels.map((m) => m.id);
+/** Card facts for the website (the desktop gets the same names from GET /v1/models). */
+export const GO_FREE_MODEL_CARDS: ReadonlyArray<{
+  id: string;
+  displayName: string;
+  description: string;
+  contextWindow: number;
+  sortOrder: number;
+}> = [
+  {
+    id: "hy4-flash-free",
+    displayName: "Hy4 Flash Free",
+    description: "Everyday agent work with images and a 1M context (Hy4 Flash).",
+    contextWindow: 1_048_576,
+    sortOrder: 45,
+  },
+  {
+    id: "deepseek-v4.1-flash",
+    displayName: "DeepSeek Flash",
+    description: "Strong reasoning and coding at a low price (DeepSeek V4.1 Flash).",
+    contextWindow: 1_000_000,
+    sortOrder: 46,
+  },
+];
 
 export const PLACEHOLDER_PLANS = [
   {
@@ -199,12 +406,13 @@ export const PLACEHOLDER_PLANS = [
     nameEn: "Free",
     nameAr: "مجاني",
     priceCents: 0,
-    creditsPerPeriod: 200_000,
-    rpmLimit: 10,
-    maxConcurrentStreams: 1,
-    allowedModels: [...freeModels, "glm-5.3-flash"],
-    maxOutputTokens: 8_192,
+    creditsPerPeriod: GO_FREE_PLAN_CREDITS,
+    rpmLimit: PUBLIC_PLAN_RPM.free,
+    maxConcurrentStreams: 2,
+    allowedModels: publicModelsFor("free"),
+    maxOutputTokens: 32_768,
     maxDevices: 1,
+    maxKeys: 1,
     sortOrder: 0,
   },
   {
@@ -213,11 +421,11 @@ export const PLACEHOLDER_PLANS = [
     nameEn: "Starter",
     nameAr: "المبتدئ",
     priceCents: 1_000,
-    creditsPerPeriod: 5_000_000,
-    rpmLimit: 30,
-    maxConcurrentStreams: 2,
-    allowedModels: cheapModels,
-    maxOutputTokens: 32_000,
+    creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["starter-monthly"],
+    rpmLimit: PUBLIC_PLAN_RPM["starter-monthly"],
+    maxConcurrentStreams: 3,
+    allowedModels: publicModelsFor("starter-monthly"),
+    maxOutputTokens: 32_768,
     maxDevices: 2,
     sortOrder: 1,
   },
@@ -227,10 +435,10 @@ export const PLACEHOLDER_PLANS = [
     nameEn: "Pro",
     nameAr: "احترافي",
     priceCents: 3_000,
-    creditsPerPeriod: 20_000_000,
-    rpmLimit: 60,
+    creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["pro-monthly"],
+    rpmLimit: PUBLIC_PLAN_RPM["pro-monthly"],
     maxConcurrentStreams: 4,
-    allowedModels: allPrivate,
+    allowedModels: publicModelsFor("pro-monthly"),
     maxOutputTokens: 64_000,
     maxDevices: 3,
     sortOrder: 2,
@@ -241,13 +449,29 @@ export const PLACEHOLDER_PLANS = [
     nameEn: "Team",
     nameAr: "الفريق",
     priceCents: 8_000,
-    creditsPerPeriod: 60_000_000,
-    rpmLimit: 120,
+    creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["team-monthly"],
+    rpmLimit: PUBLIC_PLAN_RPM["team-monthly"],
     maxConcurrentStreams: 8,
-    allowedModels: allPrivate,
+    allowedModels: publicModelsFor("team-monthly"),
     maxOutputTokens: 64_000,
     maxDevices: 10,
     sortOrder: 3,
+  },
+  {
+    id: OWNER_PLAN_ID,
+    tier: "team" as const,
+    nameEn: "Owner",
+    nameAr: "المالك",
+    priceCents: 0,
+    creditsPerPeriod: OWNER_PLAN_CREDITS,
+    rpmLimit: 120,
+    maxConcurrentStreams: 8,
+    allowedModels: [...OWNER_MODELS],
+    maxOutputTokens: 64_000,
+    maxDevices: 10,
+    maxKeys: 10,
+    isPublic: false,
+    sortOrder: 99,
   },
 ];
 
@@ -346,8 +570,19 @@ export interface PlanLayout {
   allowedModels: string[];
 }
 
-const TRIAL_MODELS = ["deepcode-default"];
-const STARTER_MODELS = ["deepcode-default", "deepcode-lite", "deepcode-general", "deepcode-fast-agent"];
+// Trial runs on the same Go free models as the free tier (owner decision 2026-11-23),
+// so trial usage never draws down Synthetic's weekly credit.
+// The 24-hour trial keeps the two free plan models plus the limited-time HungerG
+// Free reasoning model (owner decision 2026-11-24).
+const TRIAL_MODELS = publicModelsFor("trial");
+// Synthetic layouts are kept for the owner's private plan/reference only; public
+// plans are Go-only (GO_PLAN_LAYOUT above).
+const STARTER_MODELS = [
+  "deepcode-default",
+  "deepcode-lite",
+  "deepcode-general",
+  "deepcode-fast-agent",
+];
 const PRO_MODELS = [...STARTER_MODELS, "deepcode-mid", "deepcode-coder-pro"];
 const TEAM_MODELS = [...PRO_MODELS, "deepcode-architect"];
 
@@ -364,9 +599,9 @@ export const SYNTHETIC_PLAN_MODELS: Record<string, string[]> = Object.fromEntrie
 );
 
 /**
- * Free trial: every new account gets 24 hours on the cheapest high-quota models,
- * then must subscribe. 150k credits ≈ 100 typical DeepSeek agent requests; the
- * worst-case cost per trial is $0.15 of upstream draw.
+ * Free trial: every new account gets 24 hours on the free-tier Go models, then
+ * continues on the permanent Free plan. 150k credits ≈ 200 typical Hy4 requests;
+ * Hy4 Flash Free itself costs nothing upstream, so the trial has no fixed cost.
  */
 export const TRIAL_HOURS = 24;
 export const TRIAL_PLAN = {
@@ -376,12 +611,12 @@ export const TRIAL_PLAN = {
   nameAr: "تجربة مجانية",
   priceCents: 0,
   currency: "INR",
-  creditsPerPeriod: 150_000,
-  rpmLimit: 10,
-  maxConcurrentStreams: 1,
+  creditsPerPeriod: 1_500_000,
+  rpmLimit: PUBLIC_PLAN_RPM.trial,
+  maxConcurrentStreams: PUBLIC_PLAN_STREAMS.trial,
   maxKeys: 1,
   maxDevices: 1,
-  maxOutputTokens: 8_192,
+  maxOutputTokens: 32_768,
   allowedModels: TRIAL_MODELS,
   isPublic: false,
   sortOrder: 0,

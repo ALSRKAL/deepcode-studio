@@ -1,6 +1,9 @@
 import { createHmac } from "node:crypto";
 import type { Context } from "hono";
 import { request, type Agent, type Dispatcher } from "undici";
+import { BRANDED_BY_UPSTREAM, FREE_MODEL_SLOTS, OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS } from "@deepcode/db";
+import { fitReasoningEffort } from "./freeModelSync.js";
+import { addIdentityNote, DEEPCODE_DISPLAY_NAMES, rewriteModelName } from "./identity.js";
 import {
   computeCredits,
   percentUsed,
@@ -16,6 +19,7 @@ import type { Catalog, Route } from "./catalog.js";
 import type { GatewayConfig } from "./config.js";
 import { errorResponse, GatewayHttpError } from "./errors.js";
 import { contextTooLargeMessage, shrinkToFit } from "./oversize.js";
+import { isImageRejection, sanitizeImages } from "./imageSanitize.js";
 import {
   clientIp,
   parseRetryAfter,
@@ -29,6 +33,8 @@ import type { Logger, SecretRegistry } from "./logger.js";
 import type { Balance, Settlement, SettlementRecord } from "./metering.js";
 import type { PoolKey, PoolManager } from "./pool.js";
 import type { SyncService } from "./sync.js";
+import { estimateInputTokens, promptShape } from "./tokenEstimate.js";
+import { orderRoutes } from "./routeOrder.js";
 import { aggregateChatCompletionStream, FAST_MODE_MULTIPLIER, FAST_PREFIX, isInfiniteModel } from "./synthetic.js";
 import { SseFramer, type PreparedBody, type ProtocolAdapter, type RequestContext } from "./protocols/index.js";
 import {
@@ -74,9 +80,16 @@ export interface ProxyDeps {
   agent: Agent;
   now: () => number;
   streams: { active: number };
+  /** Optional Prometheus observer; the proxy works without it (tests, tools). */
+  metrics?: {
+    observeInput(model: string, tokens: number): void;
+    observeContextRejection(model: string): void;
+  };
 }
 
 const USER_AGENT = "DeepCodeStudio-Gateway/0.1";
+const OWNER_ONLY_MODELS = new Set<string>(OWNER_SYNTHETIC_MODELS);
+const FREE_SLOT_IDS = new Set<string>(FREE_MODEL_SLOTS.map((s) => s.id));
 const DEFAULT_OUTPUT_ESTIMATE = 4_096;
 /** Client headers that may be forwarded upstream. Everything else is dropped. */
 const FORWARDED_CLIENT_HEADERS = ["anthropic-version", "anthropic-beta"];
@@ -141,6 +154,10 @@ export async function handleProxy(
     const read = await readJsonBody(c.req.raw, deps.config.maxRequestBodyHardBytes);
     const json = read.json;
     let bytes = read.bytes;
+    // One image the provider cannot read used to kill the whole conversation: every later
+    // turn re-sent it and failed (imageSanitize.ts). Fix its type or swap it for a note.
+    const images = sanitizeImages(json);
+    if (images.removed > 0 || images.retyped > 0) log.info("images sanitized", { ...images });
     if (bytes > deps.config.maxRequestBodyBytes) {
       const shrunk = shrinkToFit(json, deps.config.maxRequestBodyBytes);
       if (!shrunk.ok) throw new GatewayHttpError("context_length_exceeded", contextTooLargeMessage(shrunk.bytes));
@@ -160,7 +177,16 @@ export async function handleProxy(
     if (!requestedModel) throw new GatewayHttpError("bad_request", "The request must name a model.");
     // `fast:<model>`: Synthetic fast mode (2x the draw), only for plans that include it.
     const fast = requestedModel.startsWith(FAST_PREFIX);
-    const model = fast ? requestedModel.slice(FAST_PREFIX.length) : requestedModel;
+    let model = fast ? requestedModel.slice(FAST_PREFIX.length) : requestedModel;
+    // Public models carry DeepCode names (2026-12-02). Apps and saved sessions that still
+    // name the upstream model keep working: map it to the branded name the plan lists.
+    const branded = BRANDED_BY_UPSTREAM[model]?.find((b) => sub.plan.allowedModels.includes(b));
+    if (branded && !sub.plan.allowedModels.includes(model)) model = branded;
+    // Defense in depth: the Synthetic branded models belong to the owner's private
+    // plan. Even if a public plan is misconfigured to list one, it stays owner-only.
+    if (OWNER_ONLY_MODELS.has(model) && sub.plan.id !== OWNER_PLAN_ID) {
+      throw new GatewayHttpError("model_not_allowed");
+    }
     if (fast && !deps.config.fastModeTiers.includes(sub.plan.tier)) {
       throw new GatewayHttpError("model_not_allowed", "Fast mode is not included in your plan.");
     }
@@ -181,15 +207,38 @@ export async function handleProxy(
       throw new GatewayHttpError("bad_request", "Streaming requires alt=sse.");
     }
 
-    const inputEstimate = Math.ceil(bytes / 4);
+    // DeepCode names answer as themselves (identity.ts).
+    const displayName = DEEPCODE_DISPLAY_NAMES[model];
+    if (displayName) addIdentityNote(json, adapter.apiType, displayName);
+
+    const inputEstimate = estimateInputTokens(json);
+    deps.metrics?.observeInput(model, inputEstimate);
+    // Sizes only, never content: how much of each request is fixed (tool schemas,
+    // instructions) versus conversation. Drives the prompt-size work in docs/plan/06.
+    log.info("prompt shape", { model, estimatedTokens: inputEstimate, ...promptShape(json) });
+    const inputLimit = deps.config.maxRequestInputTokens;
+    if (inputLimit > 0 && inputEstimate > inputLimit) {
+      deps.metrics?.observeContextRejection(model);
+      // The desktop parses `N tokens > M` out of a prompt-too-long error and drops
+      // exactly that gap before retrying (compact-selection.ts). Keep the shape.
+      const format = (n: number) => n.toLocaleString("en-US");
+      throw new GatewayHttpError(
+        "context_length_exceeded",
+        `Context limit exceeded: this request is about ${format(inputEstimate)} tokens > ${format(inputLimit)} limit. Compact the conversation and retry.`,
+      );
+    }
+
+    // Reservation stays on bytes/4: a conservative upper bound for text, corrected
+    // by settlement. The structured estimate above is only for the hard cap.
+    const reservationInput = Math.ceil(bytes / 4);
     const cap = sub.plan.maxOutputTokens;
     const requested = adapter.requestedMaxOutput(ctx);
     const outputEstimate = Math.min(requested ?? cap ?? DEFAULT_OUTPUT_ESTIMATE, cap ?? Number.POSITIVE_INFINITY);
     const reservation = computeCredits(
-      { input: inputEstimate, cachedInput: 0, output: outputEstimate, reasoning: 0 },
+      { input: reservationInput, cachedInput: 0, output: outputEstimate, reasoning: 0 },
       price,
     );
-    const admitted = await deps.limits.admit({
+    const admitOpts = {
       rpmBucket: `key:${snapshot.keyId}`,
       rpmLimit: sub.plan.rpmLimit,
       subscriptionId: sub.id,
@@ -197,14 +246,36 @@ export async function handleProxy(
       remainingCredits: remainingCredits(sub),
       estimate: reservation,
       requestId,
-    });
+    };
+    let admitted = await deps.limits.admit(admitOpts);
+    // A short wait instead of an error (2026-12-02): an agent bursts several requests in a
+    // few seconds, and a reconnect can arrive before the dropped stream frees its slot. A
+    // 429 there stopped the agent ("reconnect", then "limit"). Hold the request until the
+    // per-minute window or a stream slot frees, within LIMIT_WAIT_MS; only then refuse.
+    const waitStarted = deps.now();
+    while (!admitted.ok && admitted.reason !== "credits") {
+      const step = admitted.reason === "rpm" ? Math.max(250, admitted.rate.resetMs + 50) : 1_000;
+      if (deps.now() - waitStarted + step > deps.config.limitWaitMs || c.req.raw.signal.aborted) break;
+      await new Promise((r) => setTimeout(r, step));
+      admitted = await deps.limits.admit(admitOpts);
+    }
+    if (deps.now() - waitStarted > 200 && admitted.ok) log.info("request waited for a plan limit", { waitedMs: deps.now() - waitStarted });
     rate = admitted.rate;
     if (!admitted.ok) {
       if (admitted.reason === "rpm") {
-        throw new GatewayHttpError("rate_limited", undefined, { retryAfterSec: rate.resetMs / 1000 });
+        const sec = Math.max(1, Math.ceil(rate.resetMs / 1000));
+        throw new GatewayHttpError(
+          "rate_limited",
+          `Request limit reached: your plan allows ${sub.plan.rpmLimit} requests per minute. It opens again in ${sec} seconds.`,
+          { retryAfterSec: sec },
+        );
       }
       if (admitted.reason === "concurrency") {
-        throw new GatewayHttpError("rate_limited", "Too many concurrent requests for this plan.", { retryAfterSec: 2 });
+        throw new GatewayHttpError(
+          "rate_limited",
+          `Your plan runs ${sub.plan.maxConcurrentStreams} request(s) at a time and they are all still running. It continues as soon as one finishes.`,
+          { retryAfterSec: 5 },
+        );
       }
       throw new GatewayHttpError("quota_exhausted", undefined, {
         renewUrl: `${deps.config.webOrigin}/dashboard/billing?reason=quota_exhausted`,
@@ -213,9 +284,13 @@ export async function handleProxy(
     cleanups.push(admitted.release);
     mark("limits");
 
+    // Several providers serve this model: order them by remaining quota, keeping the user
+    // on the provider that served them last while it is healthy (routeOrder.ts).
+    const affinity = routes.length > 1 ? await deps.pool.affinity(snapshot.userId, model) : null;
+    const orderedRoutes = routes.length > 1 ? orderRoutes(routes, (id) => deps.pool.headroom(id), affinity) : routes;
     const upstream = await dispatch(deps, adapter, ctx, {
       model,
-      routes,
+      routes: orderedRoutes,
       stream,
       requestId,
       userId: snapshot.userId,
@@ -229,6 +304,15 @@ export async function handleProxy(
     mark("upstreamHeaders");
     // Health bookkeeping is off the hot path: the response does not wait for it.
     deps.pool.recordSuccess(upstream.key, model).catch((err) => log.warn("pool success bookkeeping failed", { err }));
+    if (routes.length > 1) {
+      // Refreshed on every success so an active session keeps its provider (and cache).
+      if (upstream.route.provider.id !== affinity) {
+        log.info("route provider chosen", { model, providerId: upstream.route.provider.id, previous: affinity });
+      }
+      deps.pool
+        .setAffinity(snapshot.userId, model, upstream.route.provider.id)
+        .catch((err) => log.warn("route affinity bookkeeping failed", { err }));
+    }
     mark("ready");
     log.debug("request phases", { phases, attempts: upstream.attempts });
 
@@ -278,7 +362,7 @@ export async function handleProxy(
       });
       if (!reported) log.warn("upstream returned no usage; charged an estimate", { model });
       await cleanup();
-      return new Response(text, {
+      return new Response(rewriteModelName(text, upstream.route.upstreamModel, model), {
         status: upstream.res.statusCode,
         headers: {
           "content-type": assembled ? "application/json" : contentType || "application/json",
@@ -344,6 +428,7 @@ async function dispatch(
 ): Promise<Upstream> {
   const exclude = new Set<string>();
   let attempts = 0;
+  let imagesStripped = false;
   let soonestCooldownMs = -1;
 
   for (const [routeIndex, route] of opts.routes.entries()) {
@@ -376,6 +461,11 @@ async function dispatch(
         maxOutputTokens: opts.maxOutputTokens,
       });
       if (forceStream) prepared.body.stream = true;
+      // Free slots change model as OpenCode rotates free models; the app sends one fixed
+      // set of reasoning levels, so fit it to what this model accepts (freeModelSync.ts).
+      if (FREE_SLOT_IDS.has(opts.model)) {
+        fitReasoningEffort(prepared.body, deps.catalog.info(opts.model)?.capabilities.efforts);
+      }
       for (const field of droppedParams(route.provider.id, route.upstreamModel)) delete prepared.body[field];
       const url = route.provider.baseUrls[adapter.apiType]!.replace(/\/$/, "") +
         adapter.upstreamPath(route.upstreamModel, ctx, opts.stream);
@@ -501,6 +591,18 @@ async function dispatch(
       // field this upstream model does not accept ("Unrecognized request argument
       // supplied: thinking"). Drop that one optional field, remember it for the model,
       // and resend on the same key instead of failing the user's request.
+      // The provider still refused an image (a format we did not catch, a corrupt file):
+      // resend once with every image replaced by a note, so the agent keeps going.
+      if (status === 400 && !imagesStripped && isImageRejection(text)) {
+        imagesStripped = true;
+        const stripped = sanitizeImages(ctx.body, "strip");
+        if (stripped.removed > 0) {
+          opts.log.warn("upstream rejected an image; retrying without images", { removed: stripped.removed, model: opts.model });
+          exclude.delete(key.id);
+          attempts -= 1;
+          continue;
+        }
+      }
       const unsupported = status === 400 ? unsupportedOptionalParam(text) : null;
       if (unsupported && unsupported in prepared.body && !droppedParams(route.provider.id, route.upstreamModel).has(unsupported)) {
         rememberDroppedParam(route.provider.id, route.upstreamModel, unsupported);
@@ -672,8 +774,9 @@ function streamResponse(
       const { forward, terminal } = state.onEvent(ev);
       if (!forward) continue;
       // Once a terminal event is held, everything after it is held too, to keep order.
-      if (terminal || held.length > 0) held.push(ev.raw);
-      else out.push(ev.raw);
+      const raw = rewriteModelName(ev.raw, s.upstream.route.upstreamModel, s.base.model);
+      if (terminal || held.length > 0) held.push(raw);
+      else out.push(raw);
     }
   };
 

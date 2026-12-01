@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GatewayErrorSchema, SubscriptionStatusResponseSchema, USAGE_HEADERS, uuidv7 } from "@deepcode/shared";
-import { catalogModels, upstreamPoolKeys, usageDaily, usageLogs, users, virtualApiKeys } from "@deepcode/db";
+import { catalogModels, devices, modelPrices, modelRoutes, plans, upstreamPoolKeys, upstreamProviders, usageDaily, usageLogs, users, virtualApiKeys } from "@deepcode/db";
+import { generateVirtualKey, hashVirtualKey, virtualKeyDisplayParts } from "@deepcode/shared/node";
+import { encryptPoolKey } from "@deepcode/shared/node/pool-crypto";
 import { settleBatch, type SettlementRecord } from "../src/metering.js";
 import {
   balance,
@@ -11,6 +14,7 @@ import {
   sleep,
   splitNotice,
   startHarness,
+  TEST_PRICE,
   type Harness,
   type Proto,
 } from "./helpers/harness.js";
@@ -556,6 +560,259 @@ describe("upstream key pool", () => {
   });
 });
 
+describe("routing across subscriptions by remaining quota (2026-11-21)", () => {
+  async function addPeerProvider(t: Awaited<ReturnType<typeof createTenant>>) {
+    const db = h.gw.deps.db;
+    const peerId = `peer-${t.providerId}`;
+    const base = h.mock.url;
+    await db.insert(upstreamProviders).values({
+      id: peerId,
+      displayName: peerId,
+      baseUrls: { "openai-chat-completions": `${base}/openai/v1` },
+    });
+    for (const m of t.models) {
+      await db.insert(modelRoutes).values({ model: m, providerId: peerId, apiType: "openai-chat-completions", upstreamModel: `${m}-peer` });
+    }
+    const secret = `mock-upstream-key-peer-${randomUUID()}`;
+    const [row] = await db
+      .insert(upstreamPoolKeys)
+      .values({ providerId: peerId, label: "peer", ...encryptPoolKey(secret, h.config.encryptionKey) })
+      .returning();
+    return { peerSecret: secret, peerKeyId: row!.id };
+  }
+
+  async function setQuota(keyId: string, pct: number | null) {
+    await h.gw.deps.db.update(upstreamPoolKeys).set({ quotaRemainingPct: pct }).where(eq(upstreamPoolKeys.id, keyId));
+  }
+
+  it("G-40: skips a nearly used-up subscription, keeps the user there after, and moves them when it runs low", async () => {
+    const t = await createTenant(h);
+    const { peerSecret, peerKeyId } = await addPeerProvider(t);
+
+    // Primary nearly out of weekly credit, peer healthy: the request goes to the peer.
+    await setQuota(t.poolKeyIds[0]!, 5);
+    await setQuota(peerKeyId, 70);
+    await h.gw.deps.pool.reload();
+    await h.gw.deps.catalog.reload();
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    expect(h.mock.requestsFor(peerSecret)).toHaveLength(1);
+    expect(h.mock.requestsFor(peerSecret)[0]!.body.model).toBe(`${t.models[0]}-peer`);
+
+    // Primary recovers with more headroom, peer still healthy: the user stays (prompt cache).
+    await setQuota(t.poolKeyIds[0]!, 90);
+    await setQuota(peerKeyId, 40);
+    await h.gw.deps.pool.reload();
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    expect(h.mock.requestsFor(peerSecret)).toHaveLength(2);
+    expect(h.mock.requestsFor(t.poolSecrets[0]!)).toHaveLength(0);
+
+    // The peer drops under 10%: the user moves to the primary.
+    await setQuota(peerKeyId, 6);
+    await h.gw.deps.pool.reload();
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    expect(h.mock.requestsFor(t.poolSecrets[0]!)).toHaveLength(1);
+  });
+
+  it("G-41: an exhausted subscription still serves when it is the only one left", async () => {
+    const t = await createTenant(h);
+    await setQuota(t.poolKeyIds[0]!, 1);
+    await h.gw.deps.pool.reload();
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    expect(h.mock.requestsFor(t.poolSecrets[0]!)).toHaveLength(1);
+  });
+
+  it("G-42: a 429 on one subscription fails over to the other in the same request", async () => {
+    const t = await createTenant(h);
+    const { peerSecret, peerKeyId } = await addPeerProvider(t);
+    await setQuota(t.poolKeyIds[0]!, 80);
+    await setQuota(peerKeyId, 20);
+    await h.gw.deps.pool.reload();
+    await h.gw.deps.catalog.reload();
+    h.mock.script(t.poolSecrets[0]!, { status: 429, headers: { "retry-after": "60" } });
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    expect(h.mock.requestsFor(peerSecret)).toHaveLength(1);
+  });
+});
+
+describe("images the provider cannot read (2026-12-02)", () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(24).fill(0)]).toString("base64");
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>').toString("base64");
+  const messages = [
+    { role: "user", content: [{ type: "text", text: "look" }, { type: "image_url", image_url: { url: `data:image/png;base64,${png}` } }] },
+    { role: "assistant", content: "ok" },
+    { role: "user", content: [{ type: "image_url", image_url: { url: `data:image/svg+xml;base64,${svg}` } }] },
+  ];
+
+  it("G-43: an unsupported image is replaced by a note before it reaches the provider", async () => {
+    const t = await createTenant(h);
+    const res = await call(h, t, "chat", { stream: false, body: { messages } });
+    expect(res.status).toBe(200);
+    const sent = JSON.stringify(h.mock.requestsFor(t.poolSecrets[0]!)[0]!.body);
+    expect(sent).not.toContain("svg");
+    expect(sent).toContain(`data:image/png;base64,${png}`);
+    expect(sent).toContain("its format is not supported");
+  });
+
+  it("G-44: when the provider still refuses an image, the gateway retries once without images", async () => {
+    const t = await createTenant(h);
+    h.mock.script(t.poolSecrets[0]!, {
+      status: 400,
+      body: JSON.stringify({
+        error: {
+          message:
+            "[invalid_request_error] .messages[0]: You have uploaded an unsupported image. Please make sure your image is valid and has one of the following formats: webp, png, jpeg, and gif.",
+          type: "invalid_request_error",
+        },
+      }),
+    });
+    const res = await call(h, t, "chat", { stream: false, body: { messages } });
+    expect(res.status).toBe(200);
+    const reqs = h.mock.requestsFor(t.poolSecrets[0]!);
+    expect(reqs).toHaveLength(2);
+    expect(JSON.stringify(reqs[0]!.body)).toContain("image_url");
+    expect(JSON.stringify(reqs[1]!.body)).not.toContain("image_url");
+    expect(JSON.stringify(reqs[1]!.body)).toContain("the model provider rejected it");
+  });
+});
+
+describe("one free trial per computer (2026-12-02)", () => {
+  async function desktopKey(t: Awaited<ReturnType<typeof createTenant>>, fingerprint: string | null) {
+    const db = h.gw.deps.db;
+    const [user] = await db.select().from(users).where(eq(users.id, (await db.select().from(virtualApiKeys).where(eq(virtualApiKeys.id, t.keyId)))[0]!.userId));
+    const [device] = await db.insert(devices).values({ userId: user!.id, name: "pc", os: "linux-x64", fingerprint }).returning();
+    const apiKey = generateVirtualKey();
+    await db.insert(virtualApiKeys).values({
+      userId: user!.id,
+      keyHash: hashVirtualKey(apiKey, h.config.pepper).toString("hex"),
+      ...virtualKeyDisplayParts(apiKey),
+      name: "Desktop — pc",
+      kind: "desktop",
+      deviceId: device!.id,
+    });
+    return apiKey;
+  }
+
+  it("G-45: a trial cannot be spent with a dashboard API key", async () => {
+    const t = await createTenant(h, { subscription: { status: "trialing" } });
+    const err = await errorOf(await call(h, t, "chat", { stream: false }));
+    expect(err.code).toBe("subscription_expired");
+    expect(err.body.error.message).toMatch(/desktop app \(v0\.1\.24/);
+  });
+
+  it("G-46: a trial cannot be spent from an app that sends no computer fingerprint", async () => {
+    const t = await createTenant(h, { subscription: { status: "trialing" } });
+    const key = await desktopKey(t, null);
+    expect((await errorOf(await call(h, t, "chat", { stream: false, key }))).code).toBe("subscription_expired");
+  });
+
+  it("G-47: a trial works from a desktop key on a fingerprinted computer", async () => {
+    const t = await createTenant(h, { subscription: { status: "trialing" } });
+    const key = await desktopKey(t, "a".repeat(64));
+    expect((await call(h, t, "chat", { stream: false, key })).status).toBe(200);
+  });
+
+  it("G-48: paid plans are unaffected by the trial rule, with any key", async () => {
+    const t = await createTenant(h);
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+  });
+});
+
+describe("DeepCode model names and plan limits (2026-12-02)", () => {
+  it("G-49: an app that still names the upstream model is served under its DeepCode name", async () => {
+    const t = await createTenant(h);
+    const db = h.gw.deps.db;
+    await db.insert(modelRoutes).values({ model: "deepcode-max", providerId: t.providerId, apiType: "openai-chat-completions", upstreamModel: "deepseek-v4.1-flash" });
+    await db.insert(modelPrices).values({ model: "deepcode-max", ...TEST_PRICE, effectiveFrom: new Date(0) }).onConflictDoNothing();
+    await db.update(plans).set({ allowedModels: ["deepcode-max"] }).where(eq(plans.id, t.planId));
+    await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
+    await h.gw.deps.catalog.reload();
+
+    const res = await call(h, t, "chat", { stream: false, model: "deepseek-v4.1-flash" });
+    expect(res.status).toBe(200);
+    const requestId = res.headers.get(USAGE_HEADERS.requestId)!;
+    await sleep(300);
+    const [row] = await db.select().from(usageLogs).where(eq(usageLogs.requestId, requestId));
+    expect(row?.model).toBe("deepcode-max");
+    // A model the plan does not list, under no alias, is still refused.
+    expect((await errorOf(await call(h, t, "chat", { stream: false, model: "hy4-flash-free" }))).code).toBe("model_not_allowed");
+  });
+
+  it("G-50: at the per-minute limit the error says the limit and when it opens again", async () => {
+    const t = await createTenant(h, { plan: { rpmLimit: 1 } });
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    const res = await call(h, t, "chat", { stream: false });
+    const err = await errorOf(res);
+    expect(err).toMatchObject({ status: 429, code: "rate_limited" });
+    expect(err.body.error.message).toMatch(/1 requests per minute.*opens again in \d+ seconds/);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(30);
+  });
+
+  it("G-51: a request waits for a busy stream slot instead of failing", async () => {
+    const t = await createTenant(h, { plan: { maxConcurrentStreams: 1 } });
+    const redis = h.gw.deps.redis;
+    await redis.zadd(`cc:${t.subscriptionId}`, Date.now(), "held-by-a-dropped-stream");
+    setTimeout(() => void redis.zrem(`cc:${t.subscriptionId}`, "held-by-a-dropped-stream"), 1_200);
+    const started = Date.now();
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+  });
+
+  it("G-53: subscription status reports the live per-minute window and streams", async () => {
+    const t = await createTenant(h, { plan: { rpmLimit: 20, maxConcurrentStreams: 3 } });
+    for (let i = 0; i < 3; i += 1) expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    const res = await h.gw.app.request("/v1/subscription/status", { headers: { authorization: `Bearer ${t.apiKey}`, "x-forwarded-for": t.ip } });
+    const s = SubscriptionStatusResponseSchema.parse(await res.json());
+    expect(s.requests).toMatchObject({ limit: 20, used: 3, streams: { limit: 3, running: 0 } });
+    expect(s.models!.map((m) => m.id).sort()).toEqual([...t.models].sort());
+    expect(s.requests!.resetsInSec).toBeGreaterThan(50);
+    expect(s.requests!.resetsInSec).toBeLessThanOrEqual(60);
+  });
+
+  it("G-54: apps older than v0.1.24 are listed the upstream ids, newer apps the DeepCode names", async () => {
+    const t = await createTenant(h);
+    const db = h.gw.deps.db;
+    for (const model of ["deepcode-max", "deepseek-v4.1-flash"]) {
+      await db.insert(modelRoutes).values({ model, providerId: t.providerId, apiType: "openai-chat-completions", upstreamModel: "deepseek-v4.1-flash" }).onConflictDoNothing();
+      await db.insert(modelPrices).values({ model, ...TEST_PRICE, effectiveFrom: new Date(0) }).onConflictDoNothing();
+    }
+    await db.update(plans).set({ allowedModels: ["deepcode-max"] }).where(eq(plans.id, t.planId));
+    await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
+    await h.gw.deps.catalog.reload();
+
+    const keyFor = async (appVersion: string | null) => {
+      const [device] = await db.insert(devices).values({ userId: t.userId, name: "pc", os: "linux-x64", appVersion }).returning();
+      const apiKey = generateVirtualKey();
+      await db.insert(virtualApiKeys).values({
+        userId: t.userId,
+        keyHash: hashVirtualKey(apiKey, h.config.pepper).toString("hex"),
+        ...virtualKeyDisplayParts(apiKey),
+        name: "Desktop — pc",
+        kind: "desktop",
+        deviceId: device!.id,
+      });
+      return apiKey;
+    };
+    const listed = async (key: string) => {
+      const res = await h.gw.app.request("/v1/models", { headers: { authorization: `Bearer ${key}`, "x-forwarded-for": t.ip } });
+      return ((await res.json()) as { data: Array<{ id: string }> }).data.map((m) => m.id);
+    };
+    const oldKey = await keyFor("3.16.2-20261124.474");
+    expect(await listed(oldKey)).toEqual(["deepseek-v4.1-flash"]);
+    // The old app's request under the upstream id is served (mapped to DeepCode Max).
+    expect((await call(h, t, "chat", { stream: false, key: oldKey, model: "deepseek-v4.1-flash" })).status).toBe(200);
+    expect(await listed(await keyFor("3.16.2-20261202.479"))).toEqual(["deepcode-max"]);
+    expect(await listed(t.apiKey)).toEqual(["deepcode-max"]);
+  });
+
+  it("G-52: a slot that stays busy past the wait ends in a clear message", async () => {
+    const t = await createTenant(h, { plan: { maxConcurrentStreams: 1 } });
+    await h.gw.deps.redis.zadd(`cc:${t.subscriptionId}`, Date.now(), "long-running");
+    const err = await errorOf(await call(h, t, "chat", { stream: false }));
+    expect(err).toMatchObject({ status: 429, code: "rate_limited" });
+    expect(err.body.error.message).toMatch(/runs 1 request\(s\) at a time/);
+  }, 15_000);
+});
+
 describe("subscription status and cache invalidation", () => {
   it("G-26: status for active, exhausted, expired and suspended accounts", async () => {
     const get = (t: { apiKey: string; ip: string }) =>
@@ -781,7 +1038,10 @@ describe("misc", () => {
   // Customer report 2026-11-18: "Request body too large" (413) killed long sessions full of screenshots.
   it("an oversized session is shrunk: older images become a note, the newest stay, the turn succeeds", async () => {
     const t = await createTenant(h);
-    const img = (n: number) => ({ type: "image_url", image_url: { url: `data:image/png;base64,${String(n).repeat(400 * 1024)}` } });
+    // A real PNG header (12 bytes = 16 base64 chars) so the image sanitizer keeps it; the
+    // digits after it only add size.
+    const pngHead = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64");
+    const img = (n: number) => ({ type: "image_url", image_url: { url: `data:image/png;base64,${pngHead}${String(n).repeat(400 * 1024)}` } });
     const messages = [0, 1, 2, 3, 4].map((n) => ({ role: "user", content: [{ type: "text", text: `shot ${n}` }, img(n)] }));
     const res = await call(h, t, "chat", { stream: false, body: { messages } });
     expect(res.status).toBe(200);
