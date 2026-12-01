@@ -26,6 +26,8 @@ export const DesktopExchangeRequestSchema = z.object({
     name: z.string().min(1).max(100),
     os: z.string().min(1).max(50),
     app_version: z.string().max(50).optional(),
+    /** SHA-256 hex of the OS machine id (desktop >= v0.1.19); one free trial per computer. */
+    fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   }),
 });
 export type DesktopExchangeRequest = z.infer<typeof DesktopExchangeRequestSchema>;

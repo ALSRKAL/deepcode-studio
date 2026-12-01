@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GatewayErrorSchema, SubscriptionStatusResponseSchema, USAGE_HEADERS, uuidv7 } from "@deepcode/shared";
-import { catalogModels, modelRoutes, upstreamPoolKeys, upstreamProviders, usageDaily, usageLogs, users, virtualApiKeys } from "@deepcode/db";
+import { catalogModels, devices, modelRoutes, upstreamPoolKeys, upstreamProviders, usageDaily, usageLogs, users, virtualApiKeys } from "@deepcode/db";
+import { generateVirtualKey, hashVirtualKey, virtualKeyDisplayParts } from "@deepcode/shared/node";
 import { encryptPoolKey } from "@deepcode/shared/node/pool-crypto";
 import { settleBatch, type SettlementRecord } from "../src/metering.js";
 import {
@@ -670,6 +671,48 @@ describe("images the provider cannot read (2026-12-02)", () => {
     expect(JSON.stringify(reqs[0]!.body)).toContain("image_url");
     expect(JSON.stringify(reqs[1]!.body)).not.toContain("image_url");
     expect(JSON.stringify(reqs[1]!.body)).toContain("the model provider rejected it");
+  });
+});
+
+describe("one free trial per computer (2026-12-02)", () => {
+  async function desktopKey(t: Awaited<ReturnType<typeof createTenant>>, fingerprint: string | null) {
+    const db = h.gw.deps.db;
+    const [user] = await db.select().from(users).where(eq(users.id, (await db.select().from(virtualApiKeys).where(eq(virtualApiKeys.id, t.keyId)))[0]!.userId));
+    const [device] = await db.insert(devices).values({ userId: user!.id, name: "pc", os: "linux-x64", fingerprint }).returning();
+    const apiKey = generateVirtualKey();
+    await db.insert(virtualApiKeys).values({
+      userId: user!.id,
+      keyHash: hashVirtualKey(apiKey, h.config.pepper).toString("hex"),
+      ...virtualKeyDisplayParts(apiKey),
+      name: "Desktop — pc",
+      kind: "desktop",
+      deviceId: device!.id,
+    });
+    return apiKey;
+  }
+
+  it("G-45: a trial cannot be spent with a dashboard API key", async () => {
+    const t = await createTenant(h, { subscription: { status: "trialing" } });
+    const err = await errorOf(await call(h, t, "chat", { stream: false }));
+    expect(err.code).toBe("subscription_expired");
+    expect(err.body.error.message).toMatch(/desktop app/);
+  });
+
+  it("G-46: a trial cannot be spent from an app that sends no computer fingerprint", async () => {
+    const t = await createTenant(h, { subscription: { status: "trialing" } });
+    const key = await desktopKey(t, null);
+    expect((await errorOf(await call(h, t, "chat", { stream: false, key }))).code).toBe("subscription_expired");
+  });
+
+  it("G-47: a trial works from a desktop key on a fingerprinted computer", async () => {
+    const t = await createTenant(h, { subscription: { status: "trialing" } });
+    const key = await desktopKey(t, "a".repeat(64));
+    expect((await call(h, t, "chat", { stream: false, key })).status).toBe(200);
+  });
+
+  it("G-48: paid plans are unaffected by the trial rule, with any key", async () => {
+    const t = await createTenant(h);
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
   });
 });
 

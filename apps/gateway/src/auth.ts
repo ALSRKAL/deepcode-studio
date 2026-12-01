@@ -2,7 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { isWellFormedVirtualKey, hashVirtualKey } from "@deepcode/shared/node";
 import type { LockReason, PlanTier, SubscriptionStatus } from "@deepcode/shared";
-import { plans, subscriptions, users, virtualApiKeys, type Database } from "@deepcode/db";
+import { devices, plans, subscriptions, users, virtualApiKeys, type Database } from "@deepcode/db";
 import { GatewayHttpError } from "./errors.js";
 import type { RedisScripts } from "./redisScripts.js";
 
@@ -38,6 +38,13 @@ export interface AuthSnapshot {
   userId: string;
   userStatus: "active" | "suspended";
   subscription: SubscriptionSnapshot | null;
+  /**
+   * True when this key may spend a free trial: a desktop key whose device sent a
+   * computer fingerprint (desktop >= v0.1.19). One trial per computer is enforced at
+   * sign-in (web: trial_claims); this closes the two side doors, dashboard API keys and
+   * old app versions that cannot prove which computer they run on (2026-12-02).
+   */
+  trialDeviceVerified: boolean;
 }
 
 const NEGATIVE = "none";
@@ -127,9 +134,20 @@ async function loadSnapshot(db: Database, keyHash: string, now: number): Promise
     sub = (await ensureFreeSubscription(db, row.key.userId, now)) ?? sub;
   }
 
+  let trialDeviceVerified = false;
+  if (sub?.s.status === "trialing" && row.key.kind === "desktop" && row.key.deviceId) {
+    const [device] = await db
+      .select({ fingerprint: devices.fingerprint })
+      .from(devices)
+      .where(eq(devices.id, row.key.deviceId))
+      .limit(1);
+    trialDeviceVerified = Boolean(device?.fingerprint);
+  }
+
   return {
     keyHash,
     keyId: row.key.id,
+    trialDeviceVerified,
     keyStatus: row.key.status,
     keyExpiresAt: row.key.expiresAt?.getTime() ?? null,
     userId: row.key.userId,
@@ -308,6 +326,13 @@ export function assertCanSpend(snapshot: AuthSnapshot, now: number, webOrigin: s
     throw new GatewayHttpError("quota_exhausted", undefined, { renewUrl: renewUrl(webOrigin, reason) });
   }
   if (reason === "suspended") throw new GatewayHttpError("key_revoked", "This account is suspended.");
+  if (!reason && snapshot.subscription?.status === "trialing" && !snapshot.trialDeviceVerified) {
+    throw new GatewayHttpError(
+      "subscription_expired",
+      "The free trial works only in the latest DeepCode Studio desktop app (v0.1.19 or newer). Update the app and sign in again, or choose a plan.",
+      { renewUrl: renewUrl(webOrigin, "expired") },
+    );
+  }
   if (reason) {
     throw new GatewayHttpError("subscription_expired", undefined, { renewUrl: renewUrl(webOrigin, reason) });
   }

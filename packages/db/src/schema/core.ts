@@ -159,11 +159,29 @@ export const devices = pgTable(
     name: text("name").notNull(),
     os: text("os").notNull(),
     appVersion: text("app_version"),
+    /**
+     * SHA-256 of the OS machine id (Linux machine-id, Windows MachineGuid, macOS
+     * IOPlatformUUID), hashed by the desktop app; the raw id never leaves the computer.
+     * Null for app versions older than v0.1.19. Used to allow one free trial per computer.
+     */
+    fingerprint: text("fingerprint"),
     lastSeenAt: ts("last_seen_at"),
     createdAt: createdAt(),
   },
-  (t) => [index("devices_user_idx").on(t.userId)],
+  (t) => [index("devices_user_idx").on(t.userId), index("devices_fingerprint_idx").on(t.fingerprint)],
 );
+
+/**
+ * One free trial per computer (2026-12-02): the first account whose trial is used on a
+ * machine claims its fingerprint. The claim outlives the account (user_id set null on
+ * delete), so deleting an account and signing up again on the same computer does not
+ * start another trial.
+ */
+export const trialClaims = pgTable("trial_claims", {
+  fingerprint: text("fingerprint").primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
 
 export const virtualApiKeys = pgTable(
   "virtual_api_keys",

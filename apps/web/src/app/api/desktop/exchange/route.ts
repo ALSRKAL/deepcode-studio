@@ -88,6 +88,7 @@ export async function POST(request: Request): Promise<Response> {
       name: parsed.data.device.name,
       os: parsed.data.device.os,
       appVersion: parsed.data.device.app_version,
+      fingerprint: parsed.data.device.fingerprint,
     },
   });
 
