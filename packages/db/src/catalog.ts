@@ -187,6 +187,65 @@ export const GO_FREE_MODELS = ["hy4-flash-free", "deepseek-v4.1-flash"] as const
 export const GO_FREE_PLAN_CREDITS = 1_500_000;
 
 /**
+ * Public models carry DeepCode names (owner decision 2026-12-02): every public plan
+ * offers the same three models, and users never see the upstream name. Plans differ
+ * by credits, requests per minute and parallel streams. The gateway maps the old
+ * upstream ids to these names, so older apps and saved sessions keep working.
+ */
+export interface PublicBrandedModel {
+  id: string;
+  displayName: string;
+  description: string;
+  upstreamModel: string;
+  free: boolean;
+  contextWindow: number;
+  sortOrder: number;
+  badge?: "recommended" | "new";
+}
+export const PUBLIC_BRANDED_MODELS: readonly PublicBrandedModel[] = [
+  {
+    id: "deepcode-pro",
+    displayName: "DeepCode Pro",
+    description: "Our strongest model for reasoning, coding and long agent tasks.",
+    upstreamModel: "deepseek-v4.1-flash",
+    free: false,
+    contextWindow: 1_000_000,
+    sortOrder: 1,
+    badge: "recommended",
+  },
+  {
+    id: "deepcode-swift",
+    displayName: "DeepCode Swift",
+    description: "Fast everyday agent work with images. Free: uses no credits.",
+    upstreamModel: "hy4-flash-free",
+    free: true,
+    contextWindow: 1_048_576,
+    sortOrder: 2,
+  },
+  {
+    id: "deepcode-spark",
+    displayName: "DeepCode Spark",
+    description: "Quick reasoning for small tasks. Free: uses no credits.",
+    upstreamModel: "hungerg-free",
+    free: true,
+    contextWindow: 1_000_000,
+    sortOrder: 3,
+  },
+];
+export const PUBLIC_MODELS: readonly string[] = PUBLIC_BRANDED_MODELS.map((m) => m.id);
+/** Old upstream id -> DeepCode name (requests naming the upstream id are mapped). */
+export const BRANDED_BY_UPSTREAM: Readonly<Record<string, string>> = Object.fromEntries(
+  PUBLIC_BRANDED_MODELS.map((m) => [m.upstreamModel, m.id]),
+);
+/** Requests per minute per public plan (owner decision 2026-12-02). */
+export const PUBLIC_PLAN_RPM = { free: 10, trial: 10, "starter-monthly": 20, "pro-monthly": 40, "team-monthly": 80 } as const;
+/**
+ * Parallel streams per public plan. Free was 1, so a sub-agent or a reconnect that
+ * arrived before the dropped stream freed its slot got a 429 and stopped the agent.
+ */
+export const PUBLIC_PLAN_STREAMS = { free: 2, trial: 2, "starter-monthly": 3, "pro-monthly": 4, "team-monthly": 8 } as const;
+
+/**
  * Go-only plan distribution (owner decision 2026-11-23). Every public plan runs
  * on OpenCode Go; Synthetic is reserved for the owner's private plan.
  *
@@ -230,12 +289,13 @@ export const GO_TEAM_MODELS = [
 
 /**
  * Monthly credits for the Go-only public plans. One Go key carries 60M credits;
- * 10 top-plan users at 5M = 50M, leaving 10M of headroom on a single key.
+ * Team is 10M (owner decision 2026-12-02): one key carries 6 Team users; add a
+ * Go key per 6 more. Free models (Swift, Spark) cost no credits.
  */
 export const GO_PUBLIC_PLAN_CREDITS = {
   "starter-monthly": 2_500_000,
   "pro-monthly": 4_000_000,
-  "team-monthly": 5_000_000,
+  "team-monthly": 10_000_000,
 } as const;
 
 /** Private owner plan: Go models plus the Synthetic branded models. */
@@ -250,21 +310,21 @@ export const OWNER_SYNTHETIC_MODELS = [
   "deepcode-coder-pro",
   "deepcode-architect",
 ] as const;
-export const OWNER_MODELS = [...new Set<string>([...GO_TEAM_MODELS, ...OWNER_SYNTHETIC_MODELS])];
+export const OWNER_MODELS = [...new Set<string>([...PUBLIC_MODELS, ...GO_TEAM_MODELS, ...OWNER_SYNTHETIC_MODELS])];
 
 /** Hosted Go-only public plan layout (owner decision 2026-11-23). */
 export const GO_PLAN_LAYOUT: Record<string, { creditsPerPeriod: number; allowedModels: string[] }> = {
   "starter-monthly": {
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["starter-monthly"],
-    allowedModels: [...GO_STARTER_MODELS],
+    allowedModels: [...PUBLIC_MODELS],
   },
   "pro-monthly": {
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["pro-monthly"],
-    allowedModels: [...GO_PRO_MODELS],
+    allowedModels: [...PUBLIC_MODELS],
   },
   "team-monthly": {
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["team-monthly"],
-    allowedModels: [...GO_TEAM_MODELS],
+    allowedModels: [...PUBLIC_MODELS],
   },
 };
 
@@ -301,8 +361,8 @@ export const PLACEHOLDER_PLANS = [
     priceCents: 0,
     creditsPerPeriod: GO_FREE_PLAN_CREDITS,
     rpmLimit: 10,
-    maxConcurrentStreams: 1,
-    allowedModels: [...GO_FREE_MODELS],
+    maxConcurrentStreams: 2,
+    allowedModels: [...PUBLIC_MODELS],
     maxOutputTokens: 32_768,
     maxDevices: 1,
     maxKeys: 1,
@@ -315,9 +375,9 @@ export const PLACEHOLDER_PLANS = [
     nameAr: "المبتدئ",
     priceCents: 1_000,
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["starter-monthly"],
-    rpmLimit: 30,
-    maxConcurrentStreams: 2,
-    allowedModels: [...GO_STARTER_MODELS],
+    rpmLimit: 20,
+    maxConcurrentStreams: 3,
+    allowedModels: [...PUBLIC_MODELS],
     maxOutputTokens: 32_768,
     maxDevices: 2,
     sortOrder: 1,
@@ -329,9 +389,9 @@ export const PLACEHOLDER_PLANS = [
     nameAr: "احترافي",
     priceCents: 3_000,
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["pro-monthly"],
-    rpmLimit: 60,
+    rpmLimit: 40,
     maxConcurrentStreams: 4,
-    allowedModels: [...GO_PRO_MODELS],
+    allowedModels: [...PUBLIC_MODELS],
     maxOutputTokens: 64_000,
     maxDevices: 3,
     sortOrder: 2,
@@ -343,9 +403,9 @@ export const PLACEHOLDER_PLANS = [
     nameAr: "الفريق",
     priceCents: 8_000,
     creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["team-monthly"],
-    rpmLimit: 120,
+    rpmLimit: 80,
     maxConcurrentStreams: 8,
-    allowedModels: [...GO_TEAM_MODELS],
+    allowedModels: [...PUBLIC_MODELS],
     maxOutputTokens: 64_000,
     maxDevices: 10,
     sortOrder: 3,
@@ -467,7 +527,7 @@ export interface PlanLayout {
 // so trial usage never draws down Synthetic's weekly credit.
 // The 24-hour trial keeps the two free plan models plus the limited-time HungerG
 // Free reasoning model (owner decision 2026-11-24).
-const TRIAL_MODELS = [...GO_FREE_MODELS, "hungerg-free"] as const;
+const TRIAL_MODELS = PUBLIC_MODELS;
 // Synthetic layouts are kept for the owner's private plan/reference only; public
 // plans are Go-only (GO_PLAN_LAYOUT above).
 const STARTER_MODELS = [
@@ -505,8 +565,8 @@ export const TRIAL_PLAN = {
   priceCents: 0,
   currency: "INR",
   creditsPerPeriod: 1_500_000,
-  rpmLimit: 10,
-  maxConcurrentStreams: 1,
+  rpmLimit: PUBLIC_PLAN_RPM.trial,
+  maxConcurrentStreams: PUBLIC_PLAN_STREAMS.trial,
   maxKeys: 1,
   maxDevices: 1,
   maxOutputTokens: 32_768,

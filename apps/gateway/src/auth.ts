@@ -45,6 +45,27 @@ export interface AuthSnapshot {
    * old app versions that cannot prove which computer they run on (2026-12-02).
    */
   trialDeviceVerified: boolean;
+  /**
+   * Desktop apps older than v0.1.19 only know the upstream model ids, so their model
+   * list shows those; their requests are mapped to the DeepCode names (2026-12-02).
+   */
+  legacyModelNames: boolean;
+}
+
+/** First desktop version that knows the DeepCode model names. */
+export const BRANDED_MODELS_MIN_APP = "0.1.19";
+
+/** True when `version` (e.g. "0.1.19", "v0.1.20-beta") is at least `min`. Unknown = false. */
+export function appVersionAtLeast(version: string | null | undefined, min: string): boolean {
+  const parse = (v: string) => v.replace(/^v/, "").split(/[.-]/).slice(0, 3).map((n) => Number.parseInt(n, 10));
+  if (!version) return false;
+  const a = parse(version);
+  const b = parse(min);
+  if (a.some((n) => Number.isNaN(n))) return false;
+  for (let i = 0; i < 3; i += 1) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return true;
 }
 
 const NEGATIVE = "none";
@@ -135,19 +156,22 @@ async function loadSnapshot(db: Database, keyHash: string, now: number): Promise
   }
 
   let trialDeviceVerified = false;
-  if (sub?.s.status === "trialing" && row.key.kind === "desktop" && row.key.deviceId) {
+  let legacyModelNames = false;
+  if (row.key.kind === "desktop" && row.key.deviceId) {
     const [device] = await db
-      .select({ fingerprint: devices.fingerprint })
+      .select({ fingerprint: devices.fingerprint, appVersion: devices.appVersion })
       .from(devices)
       .where(eq(devices.id, row.key.deviceId))
       .limit(1);
-    trialDeviceVerified = Boolean(device?.fingerprint);
+    trialDeviceVerified = sub?.s.status === "trialing" && Boolean(device?.fingerprint);
+    legacyModelNames = !appVersionAtLeast(device?.appVersion, BRANDED_MODELS_MIN_APP);
   }
 
   return {
     keyHash,
     keyId: row.key.id,
     trialDeviceVerified,
+    legacyModelNames,
     keyStatus: row.key.status,
     keyExpiresAt: row.key.expiresAt?.getTime() ?? null,
     userId: row.key.userId,

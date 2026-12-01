@@ -14,23 +14,23 @@
  *
  * Idempotent: safe to run on every deploy.
  */
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
-  GO_FREE_MODELS,
   GO_FREE_PLAN_CREDITS,
   GO_KEY_CREDITS,
   GO_MODEL_PRICES,
-  GO_PRO_MODELS,
   GO_PUBLIC_PLAN_CREDITS,
-  GO_STARTER_MODELS,
   GO_TEAM_MODELS,
   OPENCODE_GO_PROVIDER,
   OWNER_MODELS,
   OWNER_PLAN_CREDITS,
   OWNER_PLAN_ID,
   OWNER_SYNTHETIC_MODELS,
+  PUBLIC_BRANDED_MODELS,
+  PUBLIC_MODELS,
+  PUBLIC_PLAN_RPM,
+  PUBLIC_PLAN_STREAMS,
   TRIAL_HOURS,
-  TRIAL_PLAN,
   goWeightedCredits,
 } from "../catalog.js";
 import {
@@ -55,7 +55,7 @@ const { db, close } = createDatabase(databaseUrl, { max: 1 });
 const OWNER_EMAIL = (process.env.OWNER_EMAIL ?? "mohammedalsrkal@gmail.com").toLowerCase();
 const GO_EXTRA_KEY_ID = process.env.GO_EXTRA_KEY_ID?.trim();
 /** Safety target: the top plan must fit this many users on the active keys. */
-const EXPECTED_USERS = Number(process.env.EXPECTED_USERS ?? 10);
+const EXPECTED_USERS = Number(process.env.EXPECTED_USERS ?? 6);
 
 /** Native wire format per Go model (the catalog's `api` field). */
 const API_TYPE: Record<string, "openai-chat-completions" | "anthropic-messages" | "openai-responses" | "google-generative-ai"> = {
@@ -157,12 +157,61 @@ try {
     }
   }
 
+  // Public DeepCode names (2026-12-02): each routes to its Go model, priced like it.
+  for (const m of PUBLIC_BRANDED_MODELS) {
+    await db
+      .insert(catalogModels)
+      .values({
+        id: m.id,
+        displayName: m.displayName,
+        description: m.description,
+        family: "deepcode",
+        contextWindow: m.contextWindow,
+        isFree: m.free,
+        status: "active",
+        badge: m.badge ?? null,
+        sortOrder: m.sortOrder,
+        sourceProviderId: OPENCODE_GO_PROVIDER.id,
+      })
+      .onConflictDoUpdate({
+        target: catalogModels.id,
+        set: {
+          displayName: m.displayName,
+          description: m.description,
+          family: "deepcode",
+          contextWindow: m.contextWindow,
+          isFree: m.free,
+          status: "active",
+          badge: m.badge ?? null,
+          sortOrder: m.sortOrder,
+          updatedAt: new Date(),
+        },
+      });
+    await db
+      .insert(modelRoutes)
+      .values({ model: m.id, providerId: OPENCODE_GO_PROVIDER.id, apiType: apiTypeOf(m.upstreamModel), upstreamModel: m.upstreamModel, priority: 0, enabled: true })
+      .onConflictDoUpdate({
+        target: [modelRoutes.model, modelRoutes.providerId],
+        set: { apiType: apiTypeOf(m.upstreamModel), upstreamModel: m.upstreamModel, enabled: true },
+      });
+    const price = GO_MODEL_PRICES[m.upstreamModel];
+    if (!price) throw new Error(`no Go price for ${m.upstreamModel}`);
+    const [input, output, cached] = goWeightedCredits(price);
+    await db
+      .insert(modelPrices)
+      .values({ model: m.id, inputPerMTok: input, outputPerMTok: output, cachedInputPerMTok: cached, effectiveFrom: new Date(0) })
+      .onConflictDoUpdate({
+        target: [modelPrices.model, modelPrices.effectiveFrom],
+        set: { inputPerMTok: input, outputPerMTok: output, cachedInputPerMTok: cached },
+      });
+  }
+
   // Synthetic names must never route to Go; otherwise the owner's `deepcode-*`
   // requests could be served by a provider that does not know those ids.
   await db
     .update(modelRoutes)
     .set({ enabled: false })
-    .where(and(eq(modelRoutes.providerId, OPENCODE_GO_PROVIDER.id), like(modelRoutes.model, "deepcode-%")));
+    .where(and(eq(modelRoutes.providerId, OPENCODE_GO_PROVIDER.id), inArray(modelRoutes.model, [...OWNER_SYNTHETIC_MODELS])));
 
   // The owner's Synthetic routes stay enabled.
   for (const id of OWNER_SYNTHETIC_MODELS) {
@@ -179,9 +228,9 @@ try {
       nameEn: "Free",
       nameAr: "مجاني",
       creditsPerPeriod: GO_FREE_PLAN_CREDITS,
-      rpmLimit: 10,
-      maxConcurrentStreams: 1,
-      allowedModels: [...GO_FREE_MODELS],
+      rpmLimit: PUBLIC_PLAN_RPM.free,
+      maxConcurrentStreams: PUBLIC_PLAN_STREAMS.free,
+      allowedModels: [...PUBLIC_MODELS],
       maxOutputTokens: 32_768,
       maxDevices: 1,
       maxKeys: 1,
@@ -194,9 +243,9 @@ try {
       nameEn: "Free trial",
       nameAr: "تجربة مجانية",
       creditsPerPeriod: GO_FREE_PLAN_CREDITS,
-      rpmLimit: 10,
-      maxConcurrentStreams: 1,
-      allowedModels: [...TRIAL_PLAN.allowedModels],
+      rpmLimit: PUBLIC_PLAN_RPM.trial,
+      maxConcurrentStreams: PUBLIC_PLAN_STREAMS.trial,
+      allowedModels: [...PUBLIC_MODELS],
       maxOutputTokens: 32_768,
       maxDevices: 1,
       maxKeys: 1,
@@ -209,9 +258,9 @@ try {
       nameEn: "Starter",
       nameAr: "المبتدئ",
       creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["starter-monthly"],
-      rpmLimit: 30,
-      maxConcurrentStreams: 2,
-      allowedModels: [...GO_STARTER_MODELS],
+      rpmLimit: PUBLIC_PLAN_RPM["starter-monthly"],
+      maxConcurrentStreams: PUBLIC_PLAN_STREAMS["starter-monthly"],
+      allowedModels: [...PUBLIC_MODELS],
       maxOutputTokens: 32_768,
       maxDevices: 2,
       maxKeys: 5,
@@ -224,9 +273,9 @@ try {
       nameEn: "Pro",
       nameAr: "احترافي",
       creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["pro-monthly"],
-      rpmLimit: 60,
-      maxConcurrentStreams: 4,
-      allowedModels: [...GO_PRO_MODELS],
+      rpmLimit: PUBLIC_PLAN_RPM["pro-monthly"],
+      maxConcurrentStreams: PUBLIC_PLAN_STREAMS["pro-monthly"],
+      allowedModels: [...PUBLIC_MODELS],
       maxOutputTokens: 64_000,
       maxDevices: 3,
       maxKeys: 5,
@@ -239,9 +288,9 @@ try {
       nameEn: "Team",
       nameAr: "الفريق",
       creditsPerPeriod: GO_PUBLIC_PLAN_CREDITS["team-monthly"],
-      rpmLimit: 120,
-      maxConcurrentStreams: 8,
-      allowedModels: [...GO_TEAM_MODELS],
+      rpmLimit: PUBLIC_PLAN_RPM["team-monthly"],
+      maxConcurrentStreams: PUBLIC_PLAN_STREAMS["team-monthly"],
+      allowedModels: [...PUBLIC_MODELS],
       maxOutputTokens: 64_000,
       maxDevices: 10,
       maxKeys: 10,

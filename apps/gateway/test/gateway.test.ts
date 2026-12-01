@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GatewayErrorSchema, SubscriptionStatusResponseSchema, USAGE_HEADERS, uuidv7 } from "@deepcode/shared";
-import { catalogModels, devices, modelRoutes, upstreamPoolKeys, upstreamProviders, usageDaily, usageLogs, users, virtualApiKeys } from "@deepcode/db";
+import { catalogModels, devices, modelPrices, modelRoutes, plans, upstreamPoolKeys, upstreamProviders, usageDaily, usageLogs, users, virtualApiKeys } from "@deepcode/db";
 import { generateVirtualKey, hashVirtualKey, virtualKeyDisplayParts } from "@deepcode/shared/node";
 import { encryptPoolKey } from "@deepcode/shared/node/pool-crypto";
 import { settleBatch, type SettlementRecord } from "../src/metering.js";
@@ -14,6 +14,7 @@ import {
   sleep,
   splitNotice,
   startHarness,
+  TEST_PRICE,
   type Harness,
   type Proto,
 } from "./helpers/harness.js";
@@ -714,6 +715,101 @@ describe("one free trial per computer (2026-12-02)", () => {
     const t = await createTenant(h);
     expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
   });
+});
+
+describe("DeepCode model names and plan limits (2026-12-02)", () => {
+  it("G-49: an app that still names the upstream model is served under its DeepCode name", async () => {
+    const t = await createTenant(h);
+    const db = h.gw.deps.db;
+    await db.insert(modelRoutes).values({ model: "deepcode-pro", providerId: t.providerId, apiType: "openai-chat-completions", upstreamModel: "deepseek-v4.1-flash" });
+    await db.insert(modelPrices).values({ model: "deepcode-pro", ...TEST_PRICE, effectiveFrom: new Date(0) }).onConflictDoNothing();
+    await db.update(plans).set({ allowedModels: ["deepcode-pro"] }).where(eq(plans.id, t.planId));
+    await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
+    await h.gw.deps.catalog.reload();
+
+    const res = await call(h, t, "chat", { stream: false, model: "deepseek-v4.1-flash" });
+    expect(res.status).toBe(200);
+    const requestId = res.headers.get(USAGE_HEADERS.requestId)!;
+    await sleep(300);
+    const [row] = await db.select().from(usageLogs).where(eq(usageLogs.requestId, requestId));
+    expect(row?.model).toBe("deepcode-pro");
+    // A model the plan does not list, under no alias, is still refused.
+    expect((await errorOf(await call(h, t, "chat", { stream: false, model: "hy4-flash-free" }))).code).toBe("model_not_allowed");
+  });
+
+  it("G-50: at the per-minute limit the error says the limit and when it opens again", async () => {
+    const t = await createTenant(h, { plan: { rpmLimit: 1 } });
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    const res = await call(h, t, "chat", { stream: false });
+    const err = await errorOf(res);
+    expect(err).toMatchObject({ status: 429, code: "rate_limited" });
+    expect(err.body.error.message).toMatch(/1 requests per minute.*opens again in \d+ seconds/);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(30);
+  });
+
+  it("G-51: a request waits for a busy stream slot instead of failing", async () => {
+    const t = await createTenant(h, { plan: { maxConcurrentStreams: 1 } });
+    const redis = h.gw.deps.redis;
+    await redis.zadd(`cc:${t.subscriptionId}`, Date.now(), "held-by-a-dropped-stream");
+    setTimeout(() => void redis.zrem(`cc:${t.subscriptionId}`, "held-by-a-dropped-stream"), 1_200);
+    const started = Date.now();
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+  });
+
+  it("G-53: subscription status reports the live per-minute window and streams", async () => {
+    const t = await createTenant(h, { plan: { rpmLimit: 20, maxConcurrentStreams: 3 } });
+    for (let i = 0; i < 3; i += 1) expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    const res = await h.gw.app.request("/v1/subscription/status", { headers: { authorization: `Bearer ${t.apiKey}`, "x-forwarded-for": t.ip } });
+    const s = SubscriptionStatusResponseSchema.parse(await res.json());
+    expect(s.requests).toMatchObject({ limit: 20, used: 3, streams: { limit: 3, running: 0 } });
+    expect(s.requests!.resetsInSec).toBeGreaterThan(50);
+    expect(s.requests!.resetsInSec).toBeLessThanOrEqual(60);
+  });
+
+  it("G-54: apps older than v0.1.19 are listed the upstream ids, newer apps the DeepCode names", async () => {
+    const t = await createTenant(h);
+    const db = h.gw.deps.db;
+    for (const model of ["deepcode-pro", "deepseek-v4.1-flash"]) {
+      await db.insert(modelRoutes).values({ model, providerId: t.providerId, apiType: "openai-chat-completions", upstreamModel: "deepseek-v4.1-flash" }).onConflictDoNothing();
+      await db.insert(modelPrices).values({ model, ...TEST_PRICE, effectiveFrom: new Date(0) }).onConflictDoNothing();
+    }
+    await db.update(plans).set({ allowedModels: ["deepcode-pro"] }).where(eq(plans.id, t.planId));
+    await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
+    await h.gw.deps.catalog.reload();
+
+    const keyFor = async (appVersion: string | null) => {
+      const [device] = await db.insert(devices).values({ userId: t.userId, name: "pc", os: "linux-x64", appVersion }).returning();
+      const apiKey = generateVirtualKey();
+      await db.insert(virtualApiKeys).values({
+        userId: t.userId,
+        keyHash: hashVirtualKey(apiKey, h.config.pepper).toString("hex"),
+        ...virtualKeyDisplayParts(apiKey),
+        name: "Desktop — pc",
+        kind: "desktop",
+        deviceId: device!.id,
+      });
+      return apiKey;
+    };
+    const listed = async (key: string) => {
+      const res = await h.gw.app.request("/v1/models", { headers: { authorization: `Bearer ${key}`, "x-forwarded-for": t.ip } });
+      return ((await res.json()) as { data: Array<{ id: string }> }).data.map((m) => m.id);
+    };
+    const oldKey = await keyFor("0.1.17");
+    expect(await listed(oldKey)).toEqual(["deepseek-v4.1-flash"]);
+    // The old app's request under the upstream id is served (mapped to DeepCode Pro).
+    expect((await call(h, t, "chat", { stream: false, key: oldKey, model: "deepseek-v4.1-flash" })).status).toBe(200);
+    expect(await listed(await keyFor("0.1.19"))).toEqual(["deepcode-pro"]);
+    expect(await listed(t.apiKey)).toEqual(["deepcode-pro"]);
+  });
+
+  it("G-52: a slot that stays busy past the wait ends in a clear message", async () => {
+    const t = await createTenant(h, { plan: { maxConcurrentStreams: 1 } });
+    await h.gw.deps.redis.zadd(`cc:${t.subscriptionId}`, Date.now(), "long-running");
+    const err = await errorOf(await call(h, t, "chat", { stream: false }));
+    expect(err).toMatchObject({ status: 429, code: "rate_limited" });
+    expect(err.body.error.message).toMatch(/runs 1 request\(s\) at a time/);
+  }, 15_000);
 });
 
 describe("subscription status and cache invalidation", () => {

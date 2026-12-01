@@ -63,7 +63,7 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
   const copy = `curl ${gatewayBase}/v1/chat/completions \\
   -H "Authorization: Bearer sk-dc-…" \\
   -H "Content-Type: application/json" \\
-  -d '{"model":"hy4-flash-free","stream":true,
+  -d '{"model":"deepcode-swift","stream":true,
        "messages":[{"role":"user","content":"hello"}]}'`;
 
   return (

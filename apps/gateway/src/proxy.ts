@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { Context } from "hono";
 import { request, type Agent, type Dispatcher } from "undici";
-import { OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS } from "@deepcode/db";
+import { BRANDED_BY_UPSTREAM, OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS } from "@deepcode/db";
 import {
   computeCredits,
   percentUsed,
@@ -174,7 +174,11 @@ export async function handleProxy(
     if (!requestedModel) throw new GatewayHttpError("bad_request", "The request must name a model.");
     // `fast:<model>`: Synthetic fast mode (2x the draw), only for plans that include it.
     const fast = requestedModel.startsWith(FAST_PREFIX);
-    const model = fast ? requestedModel.slice(FAST_PREFIX.length) : requestedModel;
+    let model = fast ? requestedModel.slice(FAST_PREFIX.length) : requestedModel;
+    // Public models carry DeepCode names (2026-12-02). Apps and saved sessions that still
+    // name the upstream model keep working: map it to the branded name the plan lists.
+    const branded = BRANDED_BY_UPSTREAM[model];
+    if (branded && !sub.plan.allowedModels.includes(model) && sub.plan.allowedModels.includes(branded)) model = branded;
     // Defense in depth: the Synthetic branded models belong to the owner's private
     // plan. Even if a public plan is misconfigured to list one, it stays owner-only.
     if (OWNER_ONLY_MODELS.has(model) && sub.plan.id !== OWNER_PLAN_ID) {
@@ -227,7 +231,7 @@ export async function handleProxy(
       { input: reservationInput, cachedInput: 0, output: outputEstimate, reasoning: 0 },
       price,
     );
-    const admitted = await deps.limits.admit({
+    const admitOpts = {
       rpmBucket: `key:${snapshot.keyId}`,
       rpmLimit: sub.plan.rpmLimit,
       subscriptionId: sub.id,
@@ -235,14 +239,36 @@ export async function handleProxy(
       remainingCredits: remainingCredits(sub),
       estimate: reservation,
       requestId,
-    });
+    };
+    let admitted = await deps.limits.admit(admitOpts);
+    // A short wait instead of an error (2026-12-02): an agent bursts several requests in a
+    // few seconds, and a reconnect can arrive before the dropped stream frees its slot. A
+    // 429 there stopped the agent ("reconnect", then "limit"). Hold the request until the
+    // per-minute window or a stream slot frees, within LIMIT_WAIT_MS; only then refuse.
+    const waitStarted = deps.now();
+    while (!admitted.ok && admitted.reason !== "credits") {
+      const step = admitted.reason === "rpm" ? Math.max(250, admitted.rate.resetMs + 50) : 1_000;
+      if (deps.now() - waitStarted + step > deps.config.limitWaitMs || c.req.raw.signal.aborted) break;
+      await new Promise((r) => setTimeout(r, step));
+      admitted = await deps.limits.admit(admitOpts);
+    }
+    if (deps.now() - waitStarted > 200 && admitted.ok) log.info("request waited for a plan limit", { waitedMs: deps.now() - waitStarted });
     rate = admitted.rate;
     if (!admitted.ok) {
       if (admitted.reason === "rpm") {
-        throw new GatewayHttpError("rate_limited", undefined, { retryAfterSec: rate.resetMs / 1000 });
+        const sec = Math.max(1, Math.ceil(rate.resetMs / 1000));
+        throw new GatewayHttpError(
+          "rate_limited",
+          `Request limit reached: your plan allows ${sub.plan.rpmLimit} requests per minute. It opens again in ${sec} seconds.`,
+          { retryAfterSec: sec },
+        );
       }
       if (admitted.reason === "concurrency") {
-        throw new GatewayHttpError("rate_limited", "Too many concurrent requests for this plan.", { retryAfterSec: 2 });
+        throw new GatewayHttpError(
+          "rate_limited",
+          `Your plan runs ${sub.plan.maxConcurrentStreams} request(s) at a time and they are all still running. It continues as soon as one finishes.`,
+          { retryAfterSec: 5 },
+        );
       }
       throw new GatewayHttpError("quota_exhausted", undefined, {
         renewUrl: `${deps.config.webOrigin}/dashboard/billing?reason=quota_exhausted`,

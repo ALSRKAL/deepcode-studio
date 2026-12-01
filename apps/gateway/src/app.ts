@@ -12,8 +12,8 @@ import {
   uuidv7,
   type SubscriptionStatusResponse,
 } from "@deepcode/shared";
-import { createDatabase, type DatabaseHandle } from "@deepcode/db";
-import { assertCanSpend, Authenticator, lockReason, renewUrl } from "./auth.js";
+import { createDatabase, PUBLIC_BRANDED_MODELS, type DatabaseHandle } from "@deepcode/db";
+import { assertCanSpend, Authenticator, lockReason, renewUrl, type AuthSnapshot } from "./auth.js";
 import { Catalog } from "./catalog.js";
 import type { GatewayConfig } from "./config.js";
 import { errorResponse, GatewayHttpError } from "./errors.js";
@@ -206,7 +206,7 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
     const requestId = uuidv7(deps.now());
     try {
       const snapshot = await deps.auth.authenticate(c.req.raw, clientIp(c, deps.config.trustProxy));
-      const allowed = snapshot.subscription?.plan.allowedModels ?? [];
+      const allowed = listedModels(snapshot);
       return c.json({
         object: "list",
         // OpenAI list shape plus DeepCode fields (ignored by plain OpenAI clients):
@@ -275,6 +275,7 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
       const now = deps.now();
       const sub = snapshot.subscription;
       const reason = lockReason(snapshot, now);
+      const live = sub ? await deps.limits.peek(`key:${snapshot.keyId}`, sub.id) : null;
       const body: SubscriptionStatusResponse = sub
         ? {
             plan: { id: sub.plan.id, tier: sub.plan.tier, name: { en: sub.plan.nameEn, ar: sub.plan.nameAr } },
@@ -292,7 +293,13 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
             },
             limits: {
               rpm: sub.plan.rpmLimit,
-              allowedModels: sub.plan.allowedModels.filter((m) => deps.catalog.isServable(m)),
+              allowedModels: listedModels(snapshot).filter((m) => deps.catalog.isServable(m)),
+            },
+            requests: {
+              limit: sub.plan.rpmLimit,
+              used: Math.min(live!.used, sub.plan.rpmLimit),
+              resetsInSec: Math.ceil(live!.resetsInMs / 1000),
+              streams: { limit: sub.plan.maxConcurrentStreams, running: Math.min(live!.running, sub.plan.maxConcurrentStreams) },
             },
             lock: reason ? { reason, renewUrl: renewUrl(deps.config.webOrigin, reason) } : null,
             serverTime: new Date(now).toISOString(),
@@ -417,6 +424,17 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
   app.onError((err) => toErrorResponse(err, uuidv7(deps.now()), logger));
 
   return app;
+}
+
+const UPSTREAM_BY_BRANDED: Readonly<Record<string, string>> = Object.fromEntries(
+  PUBLIC_BRANDED_MODELS.map((m) => [m.id, m.upstreamModel]),
+);
+
+/** The plan's models as this client can use them (old apps get the upstream ids). */
+function listedModels(snapshot: AuthSnapshot): string[] {
+  const allowed = snapshot.subscription?.plan.allowedModels ?? [];
+  if (!snapshot.legacyModelNames) return [...allowed];
+  return [...new Set(allowed.map((m) => UPSTREAM_BY_BRANDED[m] ?? m))];
 }
 
 function toErrorResponse(err: unknown, requestId: string, logger: Logger, headers: Record<string, string> = {}): Response {
