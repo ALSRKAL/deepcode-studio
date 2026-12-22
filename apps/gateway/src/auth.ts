@@ -51,6 +51,10 @@ export interface AuthSnapshot {
    */
 }
 
+const NEGATIVE = "none";
+const NEGATIVE_TTL_SEC = 10;
+const AUTH_FAIL_WINDOW_MS = 60_000;
+const AUTH_FAIL_LIMIT = 20;
 /** Permanent free plan (owner decision 2026-11-23). Renewed in 30-day periods. */
 const FREE_PLAN_ID = "free";
 const FREE_PERIOD_MS = 30 * 86_400_000;
