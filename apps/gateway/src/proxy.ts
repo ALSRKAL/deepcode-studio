@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { Context } from "hono";
 import { request, type Agent, type Dispatcher } from "undici";
-import { BRANDED_BY_UPSTREAM, FREE_MODEL_SLOTS, OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS } from "@deepcode/db";
+import { BRANDED_BY_UPSTREAM, FREE_MODEL_SLOTS, OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS, PUBLIC_MODELS } from "@deepcode/db";
 import { fitReasoningEffort } from "./freeModelSync.js";
 import { addIdentityNote, rewriteModelName } from "./identity.js";
 import {
@@ -190,7 +190,12 @@ export async function handleProxy(
     if (fast && !deps.config.fastModeTiers.includes(sub.plan.tier)) {
       throw new GatewayHttpError("model_not_allowed", "Fast mode is not included in your plan.");
     }
-    if (!sub.plan.allowedModels.includes(model)) throw new GatewayHttpError("model_not_allowed");
+    if (!sub.plan.allowedModels.includes(model)) {
+      if (sub.plan.id !== "free" || !PUBLIC_MODELS.includes(model)) throw new GatewayHttpError("model_not_allowed");
+      // A Free user asking for a paid name is told how to get it (owner request 2026-12-22).
+      const url = `${deps.config.webOrigin}/dashboard/billing`;
+      throw new GatewayHttpError("model_not_allowed", `اشترك لاستخدام هذا النموذج · Subscribe to use this model: ${url}`, { renewUrl: url });
+    }
     const routes = deps.catalog
       .routes(model)
       .filter((r) => r.provider.baseUrls[adapter.apiType] && (!r.provider.isFallback || sub.plan.fallbackEnabled));

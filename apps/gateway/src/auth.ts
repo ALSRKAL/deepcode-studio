@@ -45,17 +45,17 @@ export interface AuthSnapshot {
    * old app versions that cannot prove which computer they run on (2026-12-02).
    */
   trialDeviceVerified: boolean;
-  /**
-   * Desktop apps older than v0.1.24 only know the upstream model ids, so their model
-   * list shows those; their requests are mapped to the DeepCode names (2026-12-02).
-   */
 }
 
 const NEGATIVE = "none";
 const NEGATIVE_TTL_SEC = 10;
 const AUTH_FAIL_WINDOW_MS = 60_000;
 const AUTH_FAIL_LIMIT = 20;
-/** Permanent free plan (owner decision 2026-11-23). Renewed in 30-day periods. */
+/**
+ * Permanent free plan (owner decision 2026-11-23, confirmed 2026-12-22): after the trial the
+ * free DeepCode models keep working; the paid names ask for a subscription. Renewed in
+ * 30-day periods.
+ */
 const FREE_PLAN_ID = "free";
 const FREE_PERIOD_MS = 30 * 86_400_000;
 const LIVE_SUB = sql`(${subscriptions.status} in ('trialing', 'active', 'past_due'))`;

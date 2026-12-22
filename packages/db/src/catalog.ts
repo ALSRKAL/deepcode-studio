@@ -220,7 +220,8 @@ export const PUBLIC_BRANDED_MODELS: readonly PublicBrandedModel[] = [
     contextWindow: 1_000_000,
     sortOrder: 1,
     badge: "recommended",
-    plans: ["free", "trial"],
+    // Not on the Free plan: DeepSeek is for the 24-hour trial and subscribers (2026-12-22).
+    plans: ["trial"],
   },
   {
     id: "deepcode-plus",
@@ -599,9 +600,10 @@ export const SYNTHETIC_PLAN_MODELS: Record<string, string[]> = Object.fromEntrie
 );
 
 /**
- * Free trial: every new account gets 24 hours on the free-tier Go models, then
- * continues on the permanent Free plan. 150k credits ≈ 200 typical Hy4 requests;
- * Hy4 Flash Free itself costs nothing upstream, so the trial has no fixed cost.
+ * Free trial: every new account gets 24 hours of DeepCode Flow and the free models.
+ * After it the account continues on the Free plan with the free models only (owner
+ * decision 2026-12-22). 1.5M credits covers roughly 200 typical Hy4 requests; Hy4 Flash Free itself
+ * costs nothing upstream, so the trial has no fixed cost.
  */
 export const TRIAL_HOURS = 24;
 export const TRIAL_PLAN = {

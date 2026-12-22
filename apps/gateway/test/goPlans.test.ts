@@ -21,9 +21,9 @@ import {
  * The owner keeps Synthetic and the full Go list on a private plan.
  */
 describe("public plan distribution", () => {
-  it("each plan gets its own DeepSeek tier name first, then the free slots; never Synthetic or upstream names", () => {
+  it("the trial and paid plans get their DeepSeek name then the free slots, Free only the slots; never Synthetic or upstream names", () => {
     const slots = ["deepcode-swift", "deepcode-spark", "deepcode-nova", "deepcode-pulse"];
-    expect(publicModelsFor("free")).toEqual(["deepcode-flow", ...slots]);
+    expect(publicModelsFor("free")).toEqual(slots);
     expect([...TRIAL_PLAN.allowedModels]).toEqual(["deepcode-flow", ...slots]);
     expect(GO_PLAN_LAYOUT["starter-monthly"]!.allowedModels).toEqual(["deepcode-plus", ...slots]);
     expect(GO_PLAN_LAYOUT["pro-monthly"]!.allowedModels).toEqual(["deepcode-max", ...slots]);
