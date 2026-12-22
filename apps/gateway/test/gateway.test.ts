@@ -768,7 +768,7 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
     expect(s.requests!.resetsInSec).toBeLessThanOrEqual(60);
   });
 
-  it("G-54: apps older than v0.1.24 are listed the upstream ids, newer apps the DeepCode names", async () => {
+  it("G-54: every computer on a plan is listed the same DeepCode names, whatever version it signed in with", async () => {
     const t = await createTenant(h);
     const db = h.gw.deps.db;
     for (const model of ["deepcode-max", "deepseek-v4.1-flash"]) {
@@ -796,9 +796,10 @@ describe("DeepCode model names and plan limits (2026-12-02)", () => {
       const res = await h.gw.app.request("/v1/models", { headers: { authorization: `Bearer ${key}`, "x-forwarded-for": t.ip } });
       return ((await res.json()) as { data: Array<{ id: string }> }).data.map((m) => m.id);
     };
+    // A computer that signed in before v0.1.24 and updated since still reports that version.
     const oldKey = await keyFor("3.16.2-20261124.474");
-    expect(await listed(oldKey)).toEqual(["deepseek-v4.1-flash"]);
-    // The old app's request under the upstream id is served (mapped to DeepCode Max).
+    expect(await listed(oldKey)).toEqual(["deepcode-max"]);
+    // A selection saved under the upstream id is still served (mapped to DeepCode Max).
     expect((await call(h, t, "chat", { stream: false, key: oldKey, model: "deepseek-v4.1-flash" })).status).toBe(200);
     expect(await listed(await keyFor("3.16.2-20261202.479"))).toEqual(["deepcode-max"]);
     expect(await listed(t.apiKey)).toEqual(["deepcode-max"]);

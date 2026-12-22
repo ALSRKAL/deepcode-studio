@@ -4,6 +4,10 @@ import { plans, upstreamProviders } from "@deepcode/db";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/guards";
 import { listModelsForAdmin } from "@/lib/modelAdmin";
+import { listNewModels, listPlatformModels, listUpstreamChoices } from "@/lib/platformModels";
+import { checkForNewModels } from "@/lib/newModels";
+import { dismissNewModelsAction } from "@/actions/models";
+import { NewModelForm, PlatformModelForm } from "@/components/models-admin-client";
 import { addModelsToPlanAction, setModelPlansAction, setModelPriceAction, updateModelAction } from "@/actions/models";
 import { Badge, Card, Num } from "@/components/ui/primitives";
 import { LtrIsland } from "@/components/ltr-island";
@@ -12,6 +16,9 @@ const input = "h-8 rounded-sm border border-border bg-surface px-2 text-[13px]";
 const small = "inline-flex h-8 items-center rounded-sm border border-border px-3 text-[13px] hover:bg-surface-2";
 
 const fmtCtx = (n: number | null) => (n === null ? "—" : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M` : `${Math.round(n / 1000)}K`);
+
+/** Credits per MTok as dollars (1 credit = $0.000001). */
+const usd = (credits: number) => `$${Number((credits / 1_000_000).toFixed(3))}`;
 
 /** Models, prices and plan access (owner request 2026-11-15). */
 export default async function AdminModelsPage({
@@ -26,6 +33,7 @@ export default async function AdminModelsPage({
   await requireAdmin();
   const t = await getTranslations("adminModels");
   const status = (["active", "hidden", "retired", "all"] as const).find((s) => s === sp.status) ?? "active";
+  await checkForNewModels(db().db);
   const rows = await listModelsForAdmin(db().db, {
     q: sp.q,
     provider: sp.provider || undefined,
@@ -35,6 +43,12 @@ export default async function AdminModelsPage({
   const planRows = await db().db.select({ id: plans.id, nameEn: plans.nameEn, nameAr: plans.nameAr }).from(plans).orderBy(asc(plans.sortOrder));
   const providers = await db().db.select({ id: upstreamProviders.id, name: upstreamProviders.displayName }).from(upstreamProviders);
   const planName = (p: (typeof planRows)[number]) => (locale === "ar" ? p.nameAr : p.nameEn);
+  const platform = await listPlatformModels(db().db);
+  const fresh = await listNewModels(db().db);
+  const choices = (await listUpstreamChoices(db().db)).filter((c) => c.apiType === "openai-chat-completions").map((c) => ({
+    id: c.id,
+    label: `${c.displayName} (${c.upstreamModel}) · ${fmtCtx(c.contextWindow)}${c.vision ? ` · ${t("vision")}` : ""} · ${usd(c.price.input)}/${usd(c.price.output)}`,
+  }));
 
   return (
     <div className="grid gap-6">
@@ -42,6 +56,61 @@ export default async function AdminModelsPage({
         <h1 className="text-scale-lg font-semibold">{t("modelsTitle")}</h1>
         <p className="text-[13px] leading-6 text-fg-muted">{t("modelsIntro")}</p>
       </div>
+
+      {fresh.length > 0 ? (
+        <div id="new-models">
+        <Card className="grid gap-1 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[14px] font-semibold">{t("newTitle", { count: fresh.length })}</h2>
+            <form action={dismissNewModelsAction}>
+              <button type="submit" className={small}>
+                {t("newIgnoreAll")}
+              </button>
+            </form>
+          </div>
+          <p className="text-[12px] leading-6 text-fg-muted">{t("newIntro")}</p>
+          {fresh.slice(0, 15).map((m) => (
+            <NewModelForm
+              key={m.id}
+              model={{
+                id: m.id,
+                name: m.displayName,
+                canReplace: m.canReplace,
+                facts: [
+                  m.isFree ? t("free") : `${usd(m.price.input)}/${usd(m.price.output)}`,
+                  fmtCtx(m.contextWindow),
+                  ...(m.vision ? [t("vision")] : []),
+                ].join(" · "),
+              }}
+              plans={planRows.filter((p) => p.id !== "owner").map((p) => ({ id: p.id, name: planName(p) }))}
+              targets={platform.filter((p) => p.kind === "tier").map((p) => ({ id: p.id, name: p.displayName }))}
+            />
+          ))}
+        </Card>
+        </div>
+      ) : null}
+
+      <Card className="grid gap-1 p-4">
+        <h2 className="text-[14px] font-semibold">{t("platformTitle")}</h2>
+        <p className="text-[12px] leading-6 text-fg-muted">{t("platformIntro")}</p>
+        {platform.map((m) => (
+          <PlatformModelForm
+            key={`${m.id}:${m.displayName}:${m.current?.upstreamModel ?? ""}`}
+            choices={choices}
+            model={{
+              id: m.id,
+              kind: m.kind,
+              displayName: m.displayName,
+              description: m.description,
+              behind: m.current ? `${m.current.upstreamModel} (${m.current.providerId})` : null,
+              plans: planRows
+                .filter((p) => m.planIds.includes(p.id))
+                .map(planName)
+                .join(" · "),
+            }}
+          />
+        ))}
+      </Card>
 
       <Card className="p-4">
         <form className="flex flex-wrap items-end gap-3" method="get">

@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { catalogModels, modelPrices, modelRoutes, upstreamProviders, OPENCODE_GO_PROVIDER } from "@deepcode/db";
+import { ADDED_MODEL_FAMILY, catalogModels, modelPrices, modelRoutes, upstreamProviders, OPENCODE_GO_PROVIDER } from "@deepcode/db";
 import {
   assignSlots,
   fitReasoningEffort,
@@ -159,6 +159,30 @@ describe("syncFreeModels (database)", () => {
       "deepcode-pulse": null,
     });
     expect((await slot("deepcode-spark")).route).toMatchObject({ upstreamModel: "fresh-free", enabled: true });
+  });
+
+  it("keeps the name the admin gave a slot, and tells clients about it", async () => {
+    await h.gw.deps.db.update(catalogModels).set({ displayName: "DeepCode Comet" }).where(eq(catalogModels.id, "deepcode-swift"));
+    await run({ data: [BEAM] });
+    expect((await slot("deepcode-swift")).info).toMatchObject({ displayName: "DeepCode Comet", status: "active" });
+
+    // The phone page reads names here: no key, our names and descriptions only.
+    await h.gw.deps.catalog.reload();
+    const res = await h.gw.app.request("/v1/public/model-names");
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(JSON.parse(text).models).toContainEqual(expect.objectContaining({ id: "deepcode-swift", name: "DeepCode Comet", free: true }));
+    expect(text).not.toMatch(/beam|iceman|upstream/i);
+  });
+
+  it("serves a model the admin added under its DeepCode name", async () => {
+    const db = h.gw.deps.db;
+    await db.insert(catalogModels).values({ id: "deepcode-titanium", displayName: "DeepCode Titanium", family: ADDED_MODEL_FAMILY }).onConflictDoNothing();
+    await h.gw.deps.catalog.reload();
+    expect(h.gw.deps.catalog.platformName("deepcode-titanium")).toBe("DeepCode Titanium");
+    expect(h.gw.deps.catalog.platformName("some-upstream-model")).toBeUndefined();
+    const res = await h.gw.app.request("/v1/public/model-names");
+    expect(((await res.json()) as { models: Array<{ id: string }> }).models.map((m) => m.id)).toContain("deepcode-titanium");
   });
 
   it("an empty or failed list changes nothing", async () => {

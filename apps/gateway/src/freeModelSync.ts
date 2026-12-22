@@ -224,8 +224,8 @@ export async function syncFreeModels(deps: {
           target: [modelRoutes.model, modelRoutes.providerId],
           set: { apiType: c.apiType, upstreamModel: c.id, enabled: true },
         });
+      // The name is not in `facts`: an admin's rename must survive the next sync.
       const facts = {
-        displayName: slot.displayName,
         description: strengthLine(c),
         family: "deepcode",
         contextWindow: c.contextWindow,
@@ -242,7 +242,7 @@ export async function syncFreeModels(deps: {
       };
       await tx
         .insert(catalogModels)
-        .values({ id: slot.id, ...facts, sourceProviderId: provider.id })
+        .values({ id: slot.id, displayName: slot.displayName, ...facts, sourceProviderId: provider.id })
         .onConflictDoUpdate({ target: catalogModels.id, set: facts });
       await tx
         .insert(modelPrices)

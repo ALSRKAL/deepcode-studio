@@ -48,10 +48,13 @@ export const defaultFetchJson: FetchJson = async (url) => {
   return JSON.parse(text) as unknown;
 };
 
+/** Note of a model that arrived and the admin has not decided about yet. */
+export const NEW_MODEL_NOTE = "New model: not offered to users yet";
+
 export async function syncProviderModels(
   handle: Database,
   providerId: string,
-  deps: { fetchJson?: FetchJson; now?: Date } = {},
+  deps: { fetchJson?: FetchJson; now?: Date; onlyNew?: boolean } = {},
 ): Promise<SyncReport> {
   const now = deps.now ?? new Date();
   const [provider] = await handle.select().from(upstreamProviders).where(eq(upstreamProviders.id, providerId));
@@ -130,10 +133,16 @@ export async function syncProviderModels(
           displayName: model.displayName,
           ...facts,
           status: hiddenBySync ? "hidden" : "active",
-          note: hiddenBySync ? `Hidden by the ${provider.displayName} sync rule` : null,
+          note: hiddenBySync
+            ? `Hidden by the ${provider.displayName} sync rule`
+            : model.trainsOnData
+              ? null
+              : NEW_MODEL_NOTE,
           sourceProviderId: provider.id,
         });
         report.added.push(model.id);
+      } else if (deps.onlyNew) {
+        continue;
       } else {
         const status = prior.status === "retired" ? (hiddenBySync ? "hidden" : "active") : prior.status;
         if (prior.status === "retired") report.restored.push(model.id);
@@ -176,6 +185,9 @@ export async function syncProviderModels(
         });
       }
     }
+
+    // Looking for new models must not change or retire what users already have.
+    if (deps.onlyNew) return;
 
     // Models this provider used to serve but no longer lists.
     // Compare the upstream id, not our public name: DeepCode names (deepcode-max, the

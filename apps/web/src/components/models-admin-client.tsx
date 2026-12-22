@@ -2,7 +2,16 @@
 
 import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
-import { saveProviderAction, syncProviderAction, updatePlanAction, type ActionState } from "@/actions/models";
+import {
+  addPlatformModelAction,
+  dismissNewModelsAction,
+  replaceBehindAction,
+  savePlatformModelAction,
+  saveProviderAction,
+  syncProviderAction,
+  updatePlanAction,
+  type ActionState,
+} from "@/actions/models";
 
 const input =
   "h-9 rounded-sm border border-border bg-surface px-2.5 text-[14px] placeholder:text-fg-subtle disabled:opacity-50";
@@ -254,5 +263,170 @@ export function PlanForm({ plan }: { plan: PlanFormValue }) {
         {state.error ? <span role="alert" className="text-[13px] text-danger">{state.error}</span> : null}
       </div>
     </form>
+  );
+}
+
+export interface PlatformModelFormValue {
+  id: string;
+  kind: "tier" | "free";
+  displayName: string;
+  description: string | null;
+  /** The real model behind the name, as shown to the admin. */
+  behind: string | null;
+  plans: string;
+}
+
+/** One DeepCode model: its public name and, for plan models, the real model behind it. */
+export function PlatformModelForm({
+  model,
+  choices,
+}: {
+  model: PlatformModelFormValue;
+  choices: { id: string; label: string }[];
+}) {
+  const t = useTranslations("adminModels");
+  const [state, action, pending] = useActionState<ActionState, FormData>(savePlatformModelAction, {});
+  return (
+    <form action={action} className="grid gap-2 border-t border-border py-3 first:border-t-0" data-testid={`platform-${model.id}`}>
+      <input type="hidden" name="id" value={model.id} />
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="font-mono text-[12px] text-fg-subtle" dir="ltr">
+          {model.id}
+        </p>
+        <p className="text-[12px] text-fg-muted">{model.plans}</p>
+      </div>
+      <p className="text-[13px]">
+        {t("platformBehind")}{" "}
+        <span className="font-mono text-[12px]" dir="ltr">
+          {model.behind ?? t("platformNone")}
+        </span>
+      </p>
+      <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <label className="grid gap-1 text-[12px]">
+          <span className="text-fg-muted">{t("platformName")}</span>
+          <input name="displayName" defaultValue={model.displayName} required maxLength={60} className={input} dir="ltr" />
+        </label>
+        {model.kind === "tier" ? (
+          <label className="grid gap-1 text-[12px]">
+            <span className="text-fg-muted">{t("platformDescription")}</span>
+            <input name="description" defaultValue={model.description ?? ""} maxLength={200} className={input} dir="auto" />
+          </label>
+        ) : (
+          <p className="self-end text-[12px] leading-6 text-fg-subtle">{t("platformAuto")}</p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        {model.kind === "tier" ? (
+          <label className="grid min-w-0 flex-1 gap-1 text-[12px]">
+            <span className="text-fg-muted">{t("platformSwap")}</span>
+            <select name="source" defaultValue="" className={input} dir="ltr">
+              <option value="">{t("platformKeep")}</option>
+              {choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <button type="submit" disabled={pending} className={button}>
+          {t("save")}
+        </button>
+      </div>
+      <p role="status" className={`text-[12px] ${state.error ? "text-danger" : "text-success"}`}>
+        {state.error ? t("platformError", { code: state.error }) : state.ok ? t("platformSaved") : ""}
+      </p>
+    </form>
+  );
+}
+
+export interface NewModelFormValue {
+  id: string;
+  name: string;
+  facts: string;
+  canReplace: boolean;
+}
+
+/** A model that just arrived: offer it under a name, put it behind one, or ignore it. */
+export function NewModelForm({
+  model,
+  plans,
+  targets,
+}: {
+  model: NewModelFormValue;
+  plans: { id: string; name: string }[];
+  targets: { id: string; name: string }[];
+}) {
+  const t = useTranslations("adminModels");
+  const [added, add, adding] = useActionState<ActionState, FormData>(addPlatformModelAction, {});
+  const [swapped, swap, swapping] = useActionState<ActionState, FormData>(replaceBehindAction, {});
+  const error = added.error ?? swapped.error;
+  return (
+    <div className="grid gap-2 border-t border-border py-3 first:border-t-0" data-testid={`new-${model.id}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[13px] font-semibold" dir="ltr">
+          {model.name} <span className="font-mono text-[12px] font-normal text-fg-subtle">{model.id}</span>
+        </p>
+        <p className="text-[12px] text-fg-muted" dir="auto">
+          {model.facts}
+        </p>
+      </div>
+      <form action={add} className="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="source" value={model.id} />
+        <label className="grid gap-1 text-[12px]">
+          <span className="text-fg-muted">{t("platformName")}</span>
+          <input name="displayName" required maxLength={60} placeholder="DeepCode …" className={input} dir="ltr" />
+        </label>
+        <label className="grid min-w-0 flex-1 gap-1 text-[12px]">
+          <span className="text-fg-muted">{t("platformDescription")}</span>
+          <input name="description" maxLength={200} className={input} dir="auto" />
+        </label>
+        <fieldset className="flex flex-wrap items-center gap-3 text-[13px]">
+          <legend className="text-[12px] text-fg-muted">{t("colPlans")}</legend>
+          {plans.map((p) => (
+            <label key={p.id} className="flex h-9 items-center gap-1.5">
+              <input type="checkbox" name="planIds" value={p.id} className="size-4" /> {p.name}
+            </label>
+          ))}
+        </fieldset>
+        <button type="submit" disabled={adding} className={button}>
+          {t("newAdd")}
+        </button>
+      </form>
+      <div className="flex flex-wrap items-end gap-2">
+        {model.canReplace ? (
+          <form action={swap} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="source" value={model.id} />
+            <label className="grid gap-1 text-[12px]">
+              <span className="text-fg-muted">{t("newReplaceLabel")}</span>
+              <select name="id" className={input} required defaultValue="">
+                <option value="" disabled>
+                  {t("newChoose")}
+                </option>
+                {targets.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" disabled={swapping} className={secondary}>
+              {t("newReplace")}
+            </button>
+          </form>
+        ) : null}
+        <form action={dismissNewModelsAction} className="ms-auto">
+          <input type="hidden" name="id" value={model.id} />
+          <button type="submit" className={secondary}>
+            {t("newIgnore")}
+          </button>
+        </form>
+      </div>
+      {error ? (
+        <p role="status" className="text-[12px] text-danger">
+          {t("platformError", { code: error })}
+        </p>
+      ) : null}
+    </div>
   );
 }

@@ -12,7 +12,7 @@ import {
   uuidv7,
   type SubscriptionStatusResponse,
 } from "@deepcode/shared";
-import { createDatabase, FREE_MODEL_SLOTS, PUBLIC_BRANDED_MODELS, type DatabaseHandle } from "@deepcode/db";
+import { createDatabase, type DatabaseHandle } from "@deepcode/db";
 import { assertCanSpend, Authenticator, lockReason, renewUrl, type AuthSnapshot } from "./auth.js";
 import { Catalog } from "./catalog.js";
 import type { GatewayConfig } from "./config.js";
@@ -217,6 +217,19 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
       return errorResponse(new GatewayHttpError("bad_request", "Unsupported method."), uuidv7(deps.now()));
     }
     return handleProxy(c, ADAPTERS["google-generative-ai"], deps, { model, method });
+  });
+
+  // Names of the DeepCode models, for clients that only have the model ids: the phone
+  // page has no subscription bridge, so it cannot read them from /v1/subscription/status.
+  // Public names and descriptions only (the pricing page shows the same), from memory.
+  app.get("/v1/public/model-names", (c) => {
+    const models = deps.catalog.platformIds().flatMap((id) => {
+      const info = deps.catalog.info(id);
+      return info ? [{ id, name: info.name, description: info.description, free: info.free, order: info.sortOrder }] : [];
+    })
+      .sort((a, b) => a.order - b.order)
+      .map(({ order: _order, ...m }) => m);
+    return c.json({ models }, 200, { "cache-control": "no-store" });
   });
 
   app.get("/v1/models", async (c) => {
@@ -451,17 +464,13 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
   return app;
 }
 
-const FREE_SLOT_IDS = new Set<string>(FREE_MODEL_SLOTS.map((s) => s.id));
-const UPSTREAM_BY_BRANDED: Readonly<Record<string, string>> = Object.fromEntries(
-  PUBLIC_BRANDED_MODELS.map((m) => [m.id, m.upstreamModel]),
-);
-
-/** The plan's models as this client can use them (old apps get the upstream ids). */
+/**
+ * The plan's models. Every app gets the same DeepCode names (2026-12-22): the app
+ * version is only recorded at sign-in, so filtering by it left updated computers on the
+ * upstream names, showing a different menu from others on the same plan.
+ */
 function listedModels(snapshot: AuthSnapshot): string[] {
-  const allowed = snapshot.subscription?.plan.allowedModels ?? [];
-  if (!snapshot.legacyModelNames) return [...allowed];
-  // Old apps' agents know neither the DeepCode names nor the free slots.
-  return [...new Set(allowed.filter((m) => !FREE_SLOT_IDS.has(m)).map((m) => UPSTREAM_BY_BRANDED[m] ?? m))];
+  return [...(snapshot.subscription?.plan.allowedModels ?? [])];
 }
 
 /** GET a public models list (JSON, at most 10 MB). */

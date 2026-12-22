@@ -16,6 +16,7 @@
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  ADDED_MODEL_FAMILY,
   GO_FREE_PLAN_CREDITS,
   GO_KEY_CREDITS,
   GO_MODEL_PRICES,
@@ -158,6 +159,8 @@ try {
   }
 
   // Public DeepCode names (2026-12-02): each routes to its Go model, priced like it.
+  // Only the first run writes the name and the model behind it; after that the admin
+  // page owns them (2026-12-22), so a re-run must not undo a rename or a swap.
   for (const m of PUBLIC_BRANDED_MODELS) {
     await db
       .insert(catalogModels)
@@ -175,25 +178,15 @@ try {
       })
       .onConflictDoUpdate({
         target: catalogModels.id,
-        set: {
-          displayName: m.displayName,
-          description: m.description,
-          family: "deepcode",
-          contextWindow: m.contextWindow,
-          isFree: m.free,
-          status: "active",
-          badge: m.badge ?? null,
-          sortOrder: m.sortOrder,
-          updatedAt: new Date(),
-        },
+        set: { family: "deepcode", isFree: m.free, status: "active", updatedAt: new Date() },
       });
-    await db
-      .insert(modelRoutes)
-      .values({ model: m.id, providerId: OPENCODE_GO_PROVIDER.id, apiType: apiTypeOf(m.upstreamModel), upstreamModel: m.upstreamModel, priority: 0, enabled: true })
-      .onConflictDoUpdate({
-        target: [modelRoutes.model, modelRoutes.providerId],
-        set: { apiType: apiTypeOf(m.upstreamModel), upstreamModel: m.upstreamModel, enabled: true },
-      });
+    // A model with any route keeps it (it may be another provider's after a swap).
+    const [routed] = await db.select().from(modelRoutes).where(eq(modelRoutes.model, m.id)).limit(1);
+    if (!routed) {
+      await db
+        .insert(modelRoutes)
+        .values({ model: m.id, providerId: OPENCODE_GO_PROVIDER.id, apiType: apiTypeOf(m.upstreamModel), upstreamModel: m.upstreamModel, priority: 0, enabled: true });
+    }
     const price = GO_MODEL_PRICES[m.upstreamModel];
     if (!price) throw new Error(`no Go price for ${m.upstreamModel}`);
     const [input, output, cached] = goWeightedCredits(price);
@@ -314,7 +307,12 @@ try {
     },
   ];
 
+  // Models the admin added from the admin page stay in their plans on a re-run.
+  const addedRows = await db.select({ id: catalogModels.id }).from(catalogModels).where(eq(catalogModels.family, ADDED_MODEL_FAMILY));
+  const added = new Set(addedRows.map((r) => r.id));
   for (const plan of planRows) {
+    const [current] = await db.select({ allowed: plans.allowedModels }).from(plans).where(eq(plans.id, plan.id)).limit(1);
+    plan.allowedModels = [...plan.allowedModels, ...(current?.allowed.filter((m) => added.has(m)) ?? [])];
     await db
       .insert(plans)
       .values({ ...plan, priceCents: 0, currency: "INR", interval: "month" })

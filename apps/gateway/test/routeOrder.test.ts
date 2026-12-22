@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { orderRoutes } from "../src/routeOrder.js";
-import { desktopBuildAtLeast } from "../src/auth.js";
 
 const route = (id: string, isFallback = false) => ({ id, provider: { id, isFallback } });
 const ids = (routes: Array<{ id: string }>) => routes.map((r) => r.id);
@@ -61,17 +60,5 @@ describe("orderRoutes", () => {
     const input = [syn, go];
     orderRoutes(input, quota({ synthetic: 1, "opencode-go": 90 }), null);
     expect(ids(input)).toEqual(["synthetic", "opencode-go"]);
-  });
-});
-
-
-describe("desktopBuildAtLeast", () => {
-  it("compares the build number of the desktop version string", () => {
-    expect(desktopBuildAtLeast("3.16.2-20261124.474", 479)).toBe(false); // v0.1.23
-    expect(desktopBuildAtLeast("3.16.2-20261202.479", 479)).toBe(true);
-    expect(desktopBuildAtLeast("3.17.0-20261210.501", 479)).toBe(true);
-    expect(desktopBuildAtLeast("0.1.24", 479)).toBe(false);
-    expect(desktopBuildAtLeast(null, 479)).toBe(false);
-    expect(desktopBuildAtLeast("dev", 479)).toBe(false);
   });
 });

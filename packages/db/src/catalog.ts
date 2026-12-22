@@ -626,3 +626,9 @@ export const TRIAL_PLAN = {
 export const SYNTHETIC_UNAVAILABLE_MODELS: Record<string, string> = {
   "deepcode-background": "Needs Synthetic Big (infinite mode); the Go key answers 402.",
 };
+
+/**
+ * Catalog family of DeepCode models the admin added from the admin page (2026-12-22).
+ * Together with PUBLIC_MODELS they are the names users see.
+ */
+export const ADDED_MODEL_FAMILY = "deepcode-added";

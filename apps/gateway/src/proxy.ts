@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { request, type Agent, type Dispatcher } from "undici";
 import { BRANDED_BY_UPSTREAM, FREE_MODEL_SLOTS, OWNER_PLAN_ID, OWNER_SYNTHETIC_MODELS } from "@deepcode/db";
 import { fitReasoningEffort } from "./freeModelSync.js";
-import { addIdentityNote, DEEPCODE_DISPLAY_NAMES, rewriteModelName } from "./identity.js";
+import { addIdentityNote, rewriteModelName } from "./identity.js";
 import {
   computeCredits,
   percentUsed,
@@ -207,8 +207,8 @@ export async function handleProxy(
       throw new GatewayHttpError("bad_request", "Streaming requires alt=sse.");
     }
 
-    // DeepCode names answer as themselves (identity.ts).
-    const displayName = DEEPCODE_DISPLAY_NAMES[model];
+    // DeepCode names answer as themselves (identity.ts), under the name the admin set.
+    const displayName = deps.catalog.platformName(model);
     if (displayName) addIdentityNote(json, adapter.apiType, displayName);
 
     const inputEstimate = estimateInputTokens(json);

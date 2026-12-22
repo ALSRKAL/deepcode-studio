@@ -49,26 +49,8 @@ export interface AuthSnapshot {
    * Desktop apps older than v0.1.24 only know the upstream model ids, so their model
    * list shows those; their requests are mapped to the DeepCode names (2026-12-02).
    */
-  legacyModelNames: boolean;
 }
 
-/**
- * First desktop build that knows the DeepCode model names (v0.1.24). The app reports
- * its version as `<upstream>-<YYYYMMDD>.<build>`, e.g. `3.16.2-20261124.474` for v0.1.23,
- * where build is the commit count, so builds are compared by that number.
- */
-export const BRANDED_MODELS_MIN_BUILD = 479;
-
-/** True when a desktop version string carries a build number of at least `minBuild`. Unknown = false. */
-export function desktopBuildAtLeast(version: string | null | undefined, minBuild: number): boolean {
-  const m = /-(\d{8})\.(\d+)$/.exec(version?.trim() ?? "");
-  return m ? Number(m[2]) >= minBuild : false;
-}
-
-const NEGATIVE = "none";
-const NEGATIVE_TTL_SEC = 10;
-const AUTH_FAIL_WINDOW_MS = 60_000;
-const AUTH_FAIL_LIMIT = 20;
 /** Permanent free plan (owner decision 2026-11-23). Renewed in 30-day periods. */
 const FREE_PLAN_ID = "free";
 const FREE_PERIOD_MS = 30 * 86_400_000;
@@ -153,22 +135,19 @@ async function loadSnapshot(db: Database, keyHash: string, now: number): Promise
   }
 
   let trialDeviceVerified = false;
-  let legacyModelNames = false;
   if (row.key.kind === "desktop" && row.key.deviceId) {
     const [device] = await db
-      .select({ fingerprint: devices.fingerprint, appVersion: devices.appVersion })
+      .select({ fingerprint: devices.fingerprint })
       .from(devices)
       .where(eq(devices.id, row.key.deviceId))
       .limit(1);
     trialDeviceVerified = sub?.s.status === "trialing" && Boolean(device?.fingerprint);
-    legacyModelNames = !desktopBuildAtLeast(device?.appVersion, BRANDED_MODELS_MIN_BUILD);
   }
 
   return {
     keyHash,
     keyId: row.key.id,
     trialDeviceVerified,
-    legacyModelNames,
     keyStatus: row.key.status,
     keyExpiresAt: row.key.expiresAt?.getTime() ?? null,
     userId: row.key.userId,
