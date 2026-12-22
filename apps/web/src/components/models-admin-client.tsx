@@ -273,6 +273,8 @@ export interface PlatformModelFormValue {
   description: string | null;
   /** The real model behind the name, as shown to the admin. */
   behind: string | null;
+  /** The provider no longer lists the model behind the name. */
+  gone: boolean;
   plans: string;
 }
 
@@ -301,6 +303,11 @@ export function PlatformModelForm({
           {model.behind ?? t("platformNone")}
         </span>
       </p>
+      {model.gone ? (
+        <p role="alert" className="text-[12px] text-danger">
+          {t("goneRow")}
+        </p>
+      ) : null}
       <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <label className="grid gap-1 text-[12px]">
           <span className="text-fg-muted">{t("platformName")}</span>

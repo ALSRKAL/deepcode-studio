@@ -683,6 +683,8 @@
     "newIgnoreAll": "Ignore all",
     "newBanner": "{count} new models arrived. Do you want to add any of them?",
     "newReview": "Review",
+    "goneBanner": "The provider removed the real model behind: {names}. Pick a replacement.",
+    "goneRow": "The provider no longer lists this model. Choose another one below.",
     "platformTitle": "DeepCode models (what users see)",
     "platformIntro": "Rename a model, or put a newer real model behind a plan name. Users only see the DeepCode name. The id stays the same, so installed apps keep working. Swapping also copies the new model's price and facts.",
     "platformBehind": "Real model now:",

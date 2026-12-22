@@ -103,6 +103,7 @@ export default async function AdminModelsPage({
               displayName: m.displayName,
               description: m.description,
               behind: m.current ? `${m.current.upstreamModel} (${m.current.providerId})` : null,
+              gone: m.upstreamRemoved,
               plans: planRows
                 .filter((p) => m.planIds.includes(p.id))
                 .map(planName)

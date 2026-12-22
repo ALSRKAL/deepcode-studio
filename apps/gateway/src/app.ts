@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { Redis } from "ioredis";
 import { Agent, request } from "undici";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   daysLeft,
   InvalidateRequestSchema,
@@ -12,7 +12,7 @@ import {
   uuidv7,
   type SubscriptionStatusResponse,
 } from "@deepcode/shared";
-import { createDatabase, type DatabaseHandle } from "@deepcode/db";
+import { createDatabase, SYNTHETIC_PROVIDER, upstreamProviders, type DatabaseHandle } from "@deepcode/db";
 import { assertCanSpend, Authenticator, lockReason, renewUrl, type AuthSnapshot } from "./auth.js";
 import { Catalog } from "./catalog.js";
 import type { GatewayConfig } from "./config.js";
@@ -95,9 +95,13 @@ export function createGateway(
     metricsText: () => metrics.render(),
     async start() {
       // Plug-and-play upstream keys: SYNTHETIC_API_KEYS="syn_a,syn_b" in the environment.
-      await seedSyntheticKeysFromEnv({ db: handle.db, encryptionKey: config.encryptionKey, raw: process.env.SYNTHETIC_API_KEYS, log: logger }).catch(
-        (err) => logger.error("seeding SYNTHETIC_API_KEYS failed", { err: err instanceof Error ? err.message : "error" }),
-      );
+      // Only for a provider that exists: a removed provider stays removed (2026-12-22).
+      const [synthetic] = await handle.db.select({ id: upstreamProviders.id }).from(upstreamProviders).where(eq(upstreamProviders.id, SYNTHETIC_PROVIDER.id));
+      if (synthetic) {
+        await seedSyntheticKeysFromEnv({ db: handle.db, encryptionKey: config.encryptionKey, raw: process.env.SYNTHETIC_API_KEYS, log: logger }).catch(
+          (err) => logger.error("seeding SYNTHETIC_API_KEYS failed", { err: err instanceof Error ? err.message : "error" }),
+        );
+      }
       // OpenCode Go (free tier): OPENCODE_GO_API_KEYS="oc_sk_a,oc_sk_b".
       await seedOpencodeGoKeysFromEnv({ db: handle.db, encryptionKey: config.encryptionKey, raw: process.env.OPENCODE_GO_API_KEYS, log: logger }).catch(
         (err) => logger.error("seeding OPENCODE_GO_API_KEYS failed", { err: err instanceof Error ? err.message : "error" }),

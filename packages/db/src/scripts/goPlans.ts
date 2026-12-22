@@ -206,6 +206,10 @@ try {
     .set({ enabled: false })
     .where(and(eq(modelRoutes.providerId, OPENCODE_GO_PROVIDER.id), inArray(modelRoutes.model, [...OWNER_SYNTHETIC_MODELS])));
 
+  // Without the Synthetic provider (removed or off), the owner plan does not list its names.
+  const [syntheticProvider] = await db.select({ enabled: upstreamProviders.enabled }).from(upstreamProviders).where(eq(upstreamProviders.id, "synthetic"));
+  const syntheticOn = syntheticProvider?.enabled === true;
+
   // The owner's Synthetic routes stay enabled.
   for (const id of OWNER_SYNTHETIC_MODELS) {
     await db
@@ -298,7 +302,7 @@ try {
       creditsPerPeriod: OWNER_PLAN_CREDITS,
       rpmLimit: 120,
       maxConcurrentStreams: 8,
-      allowedModels: [...OWNER_MODELS],
+      allowedModels: OWNER_MODELS.filter((m) => syntheticOn || !(OWNER_SYNTHETIC_MODELS as readonly string[]).includes(m)),
       maxOutputTokens: 64_000,
       maxDevices: 10,
       maxKeys: 10,

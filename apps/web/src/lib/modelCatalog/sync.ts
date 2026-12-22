@@ -3,6 +3,7 @@ import {
   catalogModels,
   modelPrices,
   modelRoutes,
+  plans,
   upstreamProviders,
   type Database,
 } from "@deepcode/db";
@@ -19,8 +20,11 @@ import { parseCatalog, usdPerMTokToCredits, type CatalogFormat, type NormalizedM
  *  - Admin choices survive syncs: status hidden, badge, order, display name.
  *  - Ids matching the provider's hide pattern (Zen free models: OpenCode-client
  *    only) are imported hidden with a note.
- *  - Models the provider stopped listing become `retired` and their route from
- *    this provider is disabled; they are never deleted.
+ *  - Models the provider stopped listing become `retired`, their route from this
+ *    provider is disabled and they leave every plan (owner request 2026-12-22). The
+ *    rows stay, for usage history.
+ *  - DeepCode names (`deepcode-*`) are never retired by a sync: they keep their route
+ *    and the admin page asks for a replacement.
  */
 export interface SyncReport {
   providerId: string;
@@ -29,6 +33,8 @@ export interface SyncReport {
   updated: number;
   hidden: string[];
   retired: string[];
+  /** Retired models taken out of at least one plan. */
+  removedFromPlans: string[];
   restored: string[];
   skipped: Array<{ id: string; reason: string }>;
   costChanged: Array<{ id: string; upstreamInput: number; ourInputCredits: number }>;
@@ -48,13 +54,18 @@ export const defaultFetchJson: FetchJson = async (url) => {
   return JSON.parse(text) as unknown;
 };
 
+/** An automatic check removes a model only after it has been missing this long. */
+const AUTOMATIC_GRACE_MS = 3 * 60 * 60_000;
+const PLATFORM_PREFIX = "deepcode-";
+
 /** Note of a model that arrived and the admin has not decided about yet. */
 export const NEW_MODEL_NOTE = "New model: not offered to users yet";
 
 export async function syncProviderModels(
   handle: Database,
   providerId: string,
-  deps: { fetchJson?: FetchJson; now?: Date; onlyNew?: boolean } = {},
+  /** `automatic`: the unattended check. It adds, restores and removes, and leaves the rest alone. */
+  deps: { fetchJson?: FetchJson; now?: Date; automatic?: boolean } = {},
 ): Promise<SyncReport> {
   const now = deps.now ?? new Date();
   const [provider] = await handle.select().from(upstreamProviders).where(eq(upstreamProviders.id, providerId));
@@ -79,6 +90,7 @@ export async function syncProviderModels(
     updated: 0,
     hidden: [],
     retired: [],
+    removedFromPlans: [],
     restored: [],
     skipped: [...parsed.skipped],
     costChanged: [],
@@ -141,7 +153,8 @@ export async function syncProviderModels(
           sourceProviderId: provider.id,
         });
         report.added.push(model.id);
-      } else if (deps.onlyNew) {
+      } else if (deps.automatic && prior.status !== "retired") {
+        await tx.update(catalogModels).set({ lastSeenAt: now }).where(eq(catalogModels.id, model.id));
         continue;
       } else {
         const status = prior.status === "retired" ? (hiddenBySync ? "hidden" : "active") : prior.status;
@@ -151,6 +164,8 @@ export async function syncProviderModels(
           .set({
             ...facts,
             status,
+            // Back after being removed: it left every plan, so ask the admin again.
+            ...(deps.automatic && status === "active" ? { note: NEW_MODEL_NOTE } : {}),
             sourceProviderId: prior.sourceProviderId ?? provider.id,
             // A name still equal to the id was never customised: take the upstream name.
             ...(prior.displayName === prior.id ? { displayName: model.displayName } : {}),
@@ -186,33 +201,35 @@ export async function syncProviderModels(
       }
     }
 
-    // Looking for new models must not change or retire what users already have.
-    if (deps.onlyNew) return;
-
     // Models this provider used to serve but no longer lists.
     // Compare the upstream id, not our public name: DeepCode names (deepcode-max, the
     // free slots) route to a differently named upstream model and must not be retired
     // while that model is still listed (2026-12-02).
-    const gone = await tx
-      .select({ model: modelRoutes.model })
+    const served = await tx
+      .select({ model: modelRoutes.model, upstream: modelRoutes.upstreamModel, lastSeenAt: catalogModels.lastSeenAt })
       .from(modelRoutes)
-      .where(
-        and(
-          eq(modelRoutes.providerId, provider.id),
-          eq(modelRoutes.enabled, true),
-          ids.length ? notInArray(modelRoutes.upstreamModel, ids) : sql`true`,
-        ),
-      );
+      .leftJoin(catalogModels, eq(catalogModels.id, modelRoutes.model))
+      .where(and(eq(modelRoutes.providerId, provider.id), eq(modelRoutes.enabled, true)));
+    const listed = new Set(ids);
+    const own = served.filter((r) => !r.model.startsWith(PLATFORM_PREFIX));
+    let gone = own.filter((r) => !listed.has(r.upstream));
+    // A broken or cut-off list must never empty the plans.
+    if (ids.length === 0 || (deps.automatic && gone.length > 1 && gone.length > own.length / 2)) {
+      gone = [];
+    } else if (deps.automatic) {
+      gone = gone.filter((r) => !r.lastSeenAt || now.getTime() - r.lastSeenAt.getTime() >= AUTOMATIC_GRACE_MS);
+    }
     for (const { model } of gone) {
       await tx
         .update(modelRoutes)
         .set({ enabled: false })
         .where(and(eq(modelRoutes.model, model), eq(modelRoutes.providerId, provider.id)));
-      // Retire the catalog entry only when no other provider still serves it.
+      // Retire the catalog entry only when no other enabled provider still serves it.
       const [other] = await tx
         .select({ model: modelRoutes.model })
         .from(modelRoutes)
-        .where(and(eq(modelRoutes.model, model), eq(modelRoutes.enabled, true)))
+        .innerJoin(upstreamProviders, eq(upstreamProviders.id, modelRoutes.providerId))
+        .where(and(eq(modelRoutes.model, model), eq(modelRoutes.enabled, true), eq(upstreamProviders.enabled, true)))
         .limit(1);
       if (!other) {
         await tx
@@ -221,6 +238,25 @@ export async function syncProviderModels(
           .where(eq(catalogModels.id, model));
         report.retired.push(model);
       }
+    }
+
+    // Removed models leave every plan, including ones retired before.
+    const stale = await tx
+      .select({ id: catalogModels.id })
+      .from(catalogModels)
+      .where(
+        and(
+          eq(catalogModels.status, "retired"),
+          notInArray(sql`left(${catalogModels.id}, ${sql.raw(String(PLATFORM_PREFIX.length))})`, [PLATFORM_PREFIX]),
+          sql`exists (select 1 from ${plans} where ${catalogModels.id} = any(${plans.allowedModels}))`,
+        ),
+      );
+    for (const { id } of stale) {
+      await tx
+        .update(plans)
+        .set({ allowedModels: sql`array_remove(${plans.allowedModels}, ${id})`, updatedAt: now })
+        .where(sql`${id} = any(${plans.allowedModels})`);
+      report.removedFromPlans.push(id);
     }
 
     await tx.update(upstreamProviders).set({ lastSyncedAt: now, updatedAt: now }).where(eq(upstreamProviders.id, provider.id));

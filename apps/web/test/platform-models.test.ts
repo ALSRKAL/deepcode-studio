@@ -1,7 +1,7 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { OPENCODE_GO_PROVIDER, auditLogs, catalogModels, modelRoutes, upstreamProviders } from "@deepcode/db";
+import { plans, OPENCODE_GO_PROVIDER, auditLogs, catalogModels, modelRoutes, upstreamProviders } from "@deepcode/db";
 import { listModelsForAdmin } from "@/lib/modelAdmin";
 import { syncProviderModels } from "@/lib/modelCatalog/sync";
 import {
@@ -121,12 +121,56 @@ describe("new models", () => {
     expect((await listNewModels(db())).map((m) => m.id).sort()).toEqual(["brand-new-10", "brand-new-9"]);
     const [after] = await db().select().from(catalogModels).where(eq(catalogModels.id, "glm-5.3-flash"));
     expect(after!.updatedAt).toEqual(before!.updatedAt);
-    // A shorter or empty list retires nothing.
+    // An empty list removes nothing.
     await checkForNewModels(db(), { fetchJson: async () => ({ data: [] }), force: true });
     const [kept] = await db().select().from(modelRoutes).where(and(eq(modelRoutes.model, "glm-5.3-flash"), eq(modelRoutes.providerId, "opencode-go")));
     expect(kept!.enabled).toBe(true);
     // Asked again within the hour, it does not go to the network.
     expect(await checkForNewModels(db(), { fetchJson: async () => Promise.reject(new Error("must not run")) })).toBe(0);
+  });
+
+  it("removes from the plans what the provider dropped, and nothing else", async () => {
+    const plan = async () => (await db().select().from(plans).where(eq(plans.id, world.plan.id)))[0]!.allowedModels;
+    const route = async (model: string) =>
+      (await db().select().from(modelRoutes).where(and(eq(modelRoutes.model, model), eq(modelRoutes.providerId, "opencode-go"))))[0]!;
+    await db()
+      .insert(modelRoutes)
+      .values({ model: "deepcode-max", providerId: "opencode-go", apiType: "openai-chat-completions", upstreamModel: "hy3", priority: 0, enabled: true })
+      .onConflictDoUpdate({ target: [modelRoutes.model, modelRoutes.providerId], set: { upstreamModel: "hy3", enabled: true } });
+    const before = await plan();
+    await db().update(plans).set({ allowedModels: [...before, "hy3", "deepcode-max"] }).where(eq(plans.id, world.plan.id));
+    const without = { data: list.data.filter((m) => m.id !== "hy3") };
+    let reloads = 0;
+    const check = (fetch: () => Promise<unknown>, at: number) =>
+      checkForNewModels(db(), { fetchJson: fetch, force: true, now: at, onChange: async () => void (reloads += 1) });
+
+    // Just seen: one missing answer is not enough.
+    await check(fetchJson, Date.now());
+    await check(async () => without, Date.now());
+    expect(await plan()).toContain("hy3");
+
+    await check(async () => without, Date.now() + 4 * 60 * 60_000);
+    expect(await plan()).not.toContain("hy3");
+    expect(await plan()).toContain("deepcode-max");
+    expect((await route("hy3")).enabled).toBe(false);
+    expect((await route("deepcode-max")).enabled).toBe(true);
+    expect(reloads).toBe(1);
+    expect((await listPlatformModels(db())).find((m) => m.id === "deepcode-max")!.upstreamRemoved).toBe(true);
+
+    // It comes back: offered again only after the admin decides.
+    await check(fetchJson, Date.now() + 5 * 60 * 60_000);
+    expect((await listNewModels(db())).map((m) => m.id)).toContain("hy3");
+    expect(await plan()).not.toContain("hy3");
+
+    // A list cut to a fraction removes nothing.
+    await check(async () => ({ data: [template] }), Date.now() + 24 * 60 * 60_000);
+    expect((await route("glm-5.3-flash")).enabled).toBe(true);
+    expect((await route("brand-new-10")).enabled).toBe(true);
+
+    await db().update(plans).set({ allowedModels: before }).where(eq(plans.id, world.plan.id));
+    await db().delete(modelRoutes).where(and(eq(modelRoutes.model, "deepcode-max"), eq(modelRoutes.providerId, "opencode-go")));
+    await dismissNewModels(db(), actor);
+    await db().update(catalogModels).set({ note: "New model: not offered to users yet" }).where(inArray(catalogModels.id, ["brand-new-9", "brand-new-10"]));
   });
 
   it("offers one under a DeepCode name in the chosen plans", async () => {

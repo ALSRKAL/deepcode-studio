@@ -57,6 +57,7 @@ export interface PlatformModelRow {
   status: "active" | "hidden" | "retired";
   /** The real model behind the name right now (null: none, so it is not offered). */
   current: { providerId: string; upstreamModel: string } | null;
+  upstreamRemoved: boolean;
   planIds: string[];
 }
 
@@ -134,6 +135,17 @@ export async function listPlatformModels(handle: Database): Promise<PlatformMode
     .orderBy(asc(upstreamProviders.priority));
   const planRows = await handle.select({ id: plans.id, allowed: plans.allowedModels }).from(plans).orderBy(asc(plans.sortOrder));
   const byId = new Map(models.map((m) => [m.id, m]));
+  const behind = routes.map((row) => row.r.upstreamModel);
+  const removed = new Set(
+    behind.length
+      ? (
+          await handle
+            .select({ id: catalogModels.id })
+            .from(catalogModels)
+            .where(and(inArray(catalogModels.id, behind), eq(catalogModels.status, "retired")))
+        ).map((m) => m.id)
+      : [],
+  );
 
   return ids.flatMap((id) => {
     const m = byId.get(id);
@@ -147,6 +159,8 @@ export async function listPlatformModels(handle: Database): Promise<PlatformMode
         description: m.description,
         status: m.status,
         current: route ? { providerId: route.providerId, upstreamModel: route.upstreamModel } : null,
+        /** The provider no longer lists the model behind this name. */
+        upstreamRemoved: route ? removed.has(route.upstreamModel) : false,
         planIds: planRows.filter((p) => p.allowed.includes(id)).map((p) => p.id),
       },
     ];
