@@ -69,6 +69,11 @@ export const users = pgTable(
     locale: text("locale").notNull().default("en"),
     role: userRole("role").notNull().default("user"),
     status: userStatus("status").notNull().default("active"),
+    /**
+     * Models an admin opened for this account on top of its plan (owner request
+     * 2026-12-23). On the user, not the subscription, so they outlive the trial.
+     */
+    extraModels: text("extra_models").array().notNull().default(sql`'{}'::text[]`),
     /** Better Auth columns (TOTP two-factor plugin); null until the user enrols. */
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     twoFactorSecret: text("two_factor_secret"),

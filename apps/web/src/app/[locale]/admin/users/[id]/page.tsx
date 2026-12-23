@@ -13,7 +13,8 @@ import {
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/guards";
 import { Card, Num, Badge } from "@/components/ui/primitives";
-import { AdjustCreditsForm, AssignPlanForm, RevokeAllKeysButton, DeleteUserForm } from "@/components/admin-client";
+import { AdjustCreditsForm, AssignPlanForm, RevokeAllKeysButton, DeleteUserForm, UserModelsForm } from "@/components/admin-client";
+import { listPlatformModels } from "@/lib/platformModels";
 import { LtrIsland } from "@/components/ltr-island";
 
 /** User detail (docs/plan/03 §6.2): subscription, credit adjustments, keys, devices. */
@@ -56,6 +57,11 @@ export default async function AdminUserDetailPage({
     .orderBy(desc(creditAdjustments.createdAt))
     .limit(10);
   const planIds = (await db().db.select({ id: plans.id }).from(plans)).map((p) => p.id);
+  // Without a live plan the account continues on Free at its next request.
+  const planId = sub?.p.id ?? "free";
+  const modelChoices = (await listPlatformModels(db().db))
+    .filter((m) => m.status === "active" && m.current)
+    .map((m) => ({ id: m.id, name: m.displayName, upstream: m.current!.upstreamModel, inPlan: m.planIds.includes(planId) }));
 
   return (
     <div className="grid gap-6">
@@ -84,6 +90,7 @@ export default async function AdminUserDetailPage({
           )}
           <div className="mt-5 grid gap-4">
             {sub ? <AdjustCreditsForm subscriptionId={sub.s.id} /> : null}
+            <UserModelsForm userId={id} choices={modelChoices} selected={user.extraModels} />
             <AssignPlanForm userId={id} planIds={planIds} />
             <RevokeAllKeysButton userId={id} />
             {user.role !== "admin" ? <DeleteUserForm userId={id} email={user.email} /> : null}

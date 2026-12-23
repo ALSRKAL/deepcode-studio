@@ -125,7 +125,7 @@ async function ensureFreeSubscription(db: Database, userId: string, now: number)
 /** Live subscription first (trialing/active/past_due), else the most recent one. */
 async function loadSnapshot(db: Database, keyHash: string, now: number): Promise<AuthSnapshot | null> {
   const [row] = await db
-    .select({ key: virtualApiKeys, userStatus: users.status })
+    .select({ key: virtualApiKeys, userStatus: users.status, extraModels: users.extraModels })
     .from(virtualApiKeys)
     .innerJoin(users, eq(users.id, virtualApiKeys.userId))
     .where(eq(virtualApiKeys.keyHash, keyHash));
@@ -171,7 +171,8 @@ async function loadSnapshot(db: Database, keyHash: string, now: number): Promise
             nameAr: sub.p.nameAr,
             rpmLimit: sub.p.rpmLimit,
             maxConcurrentStreams: sub.p.maxConcurrentStreams,
-            allowedModels: sub.p.allowedModels,
+            // Plus the models an admin opened for this account (admin user page).
+            allowedModels: [...new Set([...sub.p.allowedModels, ...row.extraModels])],
             maxOutputTokens: sub.p.maxOutputTokens,
             pastDueGraceHours: sub.p.pastDueGraceHours,
             fallbackEnabled: sub.p.fallbackEnabled,

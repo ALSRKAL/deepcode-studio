@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   addPoolKeyAction,
   setPoolKeyStatusAction,
   adjustCreditsAction,
   setUserStatusAction,
+  setUserModelsAction,
   assignPlanAction,
   revokeAllKeysAction,
   deleteUserAction,
@@ -135,6 +136,74 @@ export function UserStatusButton({ userId, status }: { userId: string; status: "
       >
         {status === "active" ? t("suspend") : t("unsuspend")}
       </button>
+    </form>
+  );
+}
+
+export interface UserModelChoice {
+  id: string;
+  name: string;
+  /** The real model behind the name, for the admin only. */
+  upstream: string | null;
+  inPlan: boolean;
+}
+
+/** Opens models for one account on top of its plan; they stay after the trial ends. */
+export function UserModelsForm({ userId, choices, selected }: { userId: string; choices: UserModelChoice[]; selected: string[] }) {
+  const t = useTranslations("admin");
+  const [state, action, pending] = useActionState<AdminActionState, FormData>(setUserModelsAction, {});
+  const [picked, setPicked] = useState<string[]>(selected);
+  const toggle = (id: string, on: boolean) => setPicked((now) => (on ? [...now, id] : now.filter((m) => m !== id)));
+  return (
+    // Not `action={action}`: React resets such a form after saving, which unticks the
+    // boxes, and the next save would then remove the models.
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="max-w-md"
+    >
+      <input type="hidden" name="userId" value={userId} />
+      <fieldset className="grid gap-2">
+        <legend className="text-[14px] font-medium">{t("userModels")}</legend>
+        <p className="text-[13px] text-fg-muted leading-6">{t("userModelsHint")}</p>
+        <ul className="grid rounded-sm border border-border divide-y divide-border">
+          {choices.map((m) => (
+            <li key={m.id}>
+              <label className="flex min-h-10 cursor-pointer flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-[14px] hover:bg-surface-2">
+                <input
+                  type="checkbox"
+                  name="models"
+                  value={m.id}
+                  checked={picked.includes(m.id)}
+                  onChange={(e) => toggle(m.id, e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                <bdi>{m.name}</bdi>
+                {m.inPlan ? <span className="text-[13px] text-fg-muted">{t("userModelsInPlan")}</span> : null}
+                {m.upstream ? (
+                  <span className="ms-auto font-mono text-[12px] text-fg-muted">
+                    <bdi dir="ltr">{m.upstream}</bdi>
+                  </span>
+                ) : null}
+              </label>
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-center gap-3">
+          <button
+            type="submit"
+            disabled={pending}
+            className="h-9 rounded-sm bg-primary px-4 text-[14px] text-primary-fg font-medium hover:bg-primary-hover disabled:opacity-50"
+          >
+            {t("userModelsSave")}
+          </button>
+          {state.ok && !pending ? <p role="status" className="text-[13px] text-success">✓ {t("userModelsSaved")}</p> : null}
+          {state.error ? <p role="alert" className="text-[13px] text-danger">{state.error}</p> : null}
+        </div>
+      </fieldset>
     </form>
   );
 }
