@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "extra_models" text[] DEFAULT '{}'::text[] NOT NULL;

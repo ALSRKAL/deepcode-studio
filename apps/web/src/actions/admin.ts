@@ -8,6 +8,7 @@ import {
   setPoolKeyStatus,
   adjustCredits,
   setUserStatus,
+  setUserModels,
   assignPlan,
   revokeAllKeys,
   adminDeleteUser,
@@ -79,6 +80,16 @@ export async function setUserStatusAction(_prev: AdminActionState, formData: For
     status: formData.get("status") === "suspended" ? "suspended" : "active",
   });
   revalidatePath("/admin/users");
+  if (!outcome.ok) return { error: outcome.code };
+  return { ok: true };
+}
+
+/** Models shown to one account on top of its plan. */
+export async function setUserModelsAction(_prev: AdminActionState, formData: FormData): Promise<AdminActionState> {
+  const admin = await adminActor();
+  const userId = String(formData.get("userId") ?? "");
+  const outcome = await setUserModels(db().db, admin, { userId, models: formData.getAll("models").map(String) });
+  revalidatePath("/[locale]/admin/users/[id]", "page");
   if (!outcome.ok) return { error: outcome.code };
   return { ok: true };
 }

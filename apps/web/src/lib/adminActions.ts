@@ -15,6 +15,7 @@ import { insertPoolKey } from "./poolKeys";
 import { invalidateGateway } from "./gateway";
 import { audit } from "./audit";
 import { deleteUserAccount } from "./accountDeletion";
+import { listPlatformModels } from "./platformModels";
 
 /**
  * Admin mutations (docs/plan/03 §6). Every one is zod-checked, audited, and
@@ -145,6 +146,42 @@ export async function setUserStatus(
     action: `user.${parsed.data.status}`,
     targetType: "user",
     targetId: parsed.data.userId,
+    ip: admin.ip,
+  });
+  await invalidateGateway({ userIds: [parsed.data.userId] });
+  return { ok: true };
+}
+
+/**
+ * Models this account sees on top of its plan. They belong to the user, so they stay
+ * when the trial ends or the plan changes. Usage still spends the account's credits.
+ */
+export async function setUserModels(
+  db: Database,
+  admin: { id: string; ip?: string },
+  input: { userId: string; models: string[] },
+): Promise<AdminOutcome> {
+  const parsed = z
+    .object({ userId: z.string().uuid(), models: z.array(z.string().min(1).max(200)).max(100) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, code: "invalid_input" };
+  const models = [...new Set(parsed.data.models)];
+  // Only DeepCode names: a real provider id must never reach a user's model list.
+  const known = new Set((await listPlatformModels(db)).map((m) => m.id));
+  if (models.some((id) => !known.has(id))) return { ok: false, code: "invalid_input" };
+
+  const updated = await db
+    .update(users)
+    .set({ extraModels: models, updatedAt: new Date() })
+    .where(eq(users.id, parsed.data.userId))
+    .returning({ id: users.id });
+  if (updated.length === 0) return { ok: false, code: "not_found" };
+  await audit(db, {
+    actorId: admin.id,
+    action: "user.models",
+    targetType: "user",
+    targetId: parsed.data.userId,
+    metadata: { models },
     ip: admin.ip,
   });
   await invalidateGateway({ userIds: [parsed.data.userId] });

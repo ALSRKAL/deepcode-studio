@@ -62,6 +62,25 @@ export class Limits {
     };
   }
 
+  /**
+   * Live view of a plan's per-minute window and stream slots, without using either
+   * (the app's "requests" bar, 2026-12-02).
+   */
+  async peek(rpmBucket: string, subscriptionId: string): Promise<{ used: number; resetsInMs: number; running: number }> {
+    const now = this.deps.now();
+    const from = now - WINDOW_MS;
+    const res = await this.deps.redis
+      .multi()
+      .zcount(`rl:${rpmBucket}`, `(${from}`, "+inf")
+      .zrangebyscore(`rl:${rpmBucket}`, `(${from}`, "+inf", "WITHSCORES", "LIMIT", 0, 1)
+      .zcount(`cc:${subscriptionId}`, `(${now - STALE_MS}`, "+inf")
+      .exec();
+    const used = Number(res?.[0]?.[1] ?? 0);
+    const oldest = (res?.[1]?.[1] as string[] | undefined)?.[1];
+    const resetsInMs = oldest ? Math.max(0, Number(oldest) + WINDOW_MS - now) : 0;
+    return { used, resetsInMs, running: Number(res?.[2]?.[1] ?? 0) };
+  }
+
   /** Sliding 60-second window (doc 02 §4 step 7). */
   async rpm(bucket: string, limit: number, member: string): Promise<RateResult> {
     const [allowed, remaining, resetMs] = await this.deps.scripts.run<[number, number, number]>(

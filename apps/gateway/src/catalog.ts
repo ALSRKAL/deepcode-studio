@@ -1,6 +1,15 @@
 import { and, desc, eq, lte } from "drizzle-orm";
 import type { ModelPrice, UpstreamApiType } from "@deepcode/shared";
-import { catalogModels, modelPrices, modelRoutes, upstreamProviders, type Database } from "@deepcode/db";
+import {
+  ADDED_MODEL_FAMILY,
+  PUBLIC_MODELS,
+  catalogModels,
+  modelPrices,
+  modelRoutes,
+  upstreamProviders,
+  type Database,
+} from "@deepcode/db";
+import { DEEPCODE_DISPLAY_NAMES } from "./identity.js";
 
 export interface ProviderInfo {
   id: string;
@@ -18,11 +27,12 @@ export interface ModelInfo {
   contextWindow: number | null;
   maxOutputTokens: number | null;
   inputModalities: string[];
-  capabilities: { tools?: boolean; reasoning?: boolean; vision?: boolean; structuredOutput?: boolean };
+  capabilities: { tools?: boolean; reasoning?: boolean; vision?: boolean; structuredOutput?: boolean; efforts?: string[] };
   free: boolean;
   badge: string | null;
   sortOrder: number;
   status: "active" | "hidden" | "retired";
+  family: string | null;
 }
 
 export interface Route {
@@ -106,6 +116,7 @@ export class Catalog {
           badge: m.badge,
           sortOrder: m.sortOrder,
           status: m.status,
+          family: m.family,
         },
       ]),
     );
@@ -136,6 +147,20 @@ export class Catalog {
 
   info(model: string): ModelInfo | undefined {
     return this.#models.get(model);
+  }
+
+  /** Every DeepCode name users may see: the built-in ones and those the admin added. */
+  platformIds(): string[] {
+    const added = [...this.#models.values()].filter((m) => m.family === ADDED_MODEL_FAMILY).map((m) => m.id);
+    return [...PUBLIC_MODELS, ...added];
+  }
+
+  /** The name a DeepCode model answers to (identity.ts); undefined for other models. */
+  platformName(model: string): string | undefined {
+    const info = this.#models.get(model);
+    const builtin = DEEPCODE_DISPLAY_NAMES[model];
+    if (builtin) return info?.name || builtin;
+    return info?.family === ADDED_MODEL_FAMILY ? info.name : undefined;
   }
 
   /** Every enabled provider (web search picks the Synthetic one). */
