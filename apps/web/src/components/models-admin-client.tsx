@@ -347,6 +347,68 @@ export function PlatformModelForm({
   );
 }
 
+function PlanChoices({ plans }: { plans: { id: string; name: string }[] }) {
+  const t = useTranslations("adminModels");
+  return (
+    <fieldset className="flex flex-wrap items-center gap-3 text-[13px]">
+      <legend className="text-[12px] text-fg-muted">{t("colPlans")}</legend>
+      {plans.map((p) => (
+        <label key={p.id} className="flex h-9 items-center gap-1.5">
+          <input type="checkbox" name="planIds" value={p.id} className="size-4" /> {p.name}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Any provider model, at any time: give it a DeepCode name and tick the plans that get it. */
+export function AddToPlansForm({
+  choices,
+  plans,
+}: {
+  choices: { id: string; label: string }[];
+  plans: { id: string; name: string }[];
+}) {
+  const t = useTranslations("adminModels");
+  const [state, action, pending] = useActionState<ActionState, FormData>(addPlatformModelAction, {});
+  return (
+    <form action={action} className="grid gap-3" data-testid="add-to-plans">
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="grid min-w-0 gap-1 text-[12px]">
+          <span className="text-fg-muted">{t("addSource")}</span>
+          <select name="source" required defaultValue="" className={`${input} w-full`} dir="ltr">
+            <option value="" disabled>
+              {t("addChoose")}
+            </option>
+            {choices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1 text-[12px]">
+          <span className="text-fg-muted">{t("platformName")}</span>
+          <input name="displayName" required maxLength={60} placeholder="DeepCode …" className={input} dir="ltr" />
+        </label>
+        <label className="grid min-w-0 gap-1 text-[12px]">
+          <span className="text-fg-muted">{t("platformDescription")}</span>
+          <input name="description" maxLength={200} className={input} dir="auto" />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <PlanChoices plans={plans} />
+        <button type="submit" disabled={pending} className={button}>
+          {t("newAdd")}
+        </button>
+        <p role="status" className={`text-[12px] ${state.error ? "text-danger" : "text-success"}`}>
+          {state.error ? t("platformError", { code: state.error }) : state.ok ? t("platformSaved") : ""}
+        </p>
+      </div>
+    </form>
+  );
+}
+
 export interface NewModelFormValue {
   id: string;
   name: string;
@@ -388,14 +450,7 @@ export function NewModelForm({
           <span className="text-fg-muted">{t("platformDescription")}</span>
           <input name="description" maxLength={200} className={input} dir="auto" />
         </label>
-        <fieldset className="flex flex-wrap items-center gap-3 text-[13px]">
-          <legend className="text-[12px] text-fg-muted">{t("colPlans")}</legend>
-          {plans.map((p) => (
-            <label key={p.id} className="flex h-9 items-center gap-1.5">
-              <input type="checkbox" name="planIds" value={p.id} className="size-4" /> {p.name}
-            </label>
-          ))}
-        </fieldset>
+        <PlanChoices plans={plans} />
         <button type="submit" disabled={adding} className={button}>
           {t("newAdd")}
         </button>

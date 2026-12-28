@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  FREE_MODEL_SLOTS,
   catalogModels,
   modelPrices,
   modelRoutes,
@@ -19,6 +20,8 @@ import { MODEL_ID } from "./modelCatalog/parse";
  * actions in actions/models.ts add the admin guard and cache invalidation.
  */
 export type Actor = { id: string; ip?: string };
+/** Free names are in every plan; platformModels.ts keeps it that way. */
+const FREE_SLOT_IDS = new Set<string>(FREE_MODEL_SLOTS.map((slot) => slot.id));
 type Result = { ok: true } | { ok: false; code: string };
 
 // ---- providers ----------------------------------------------------------------
@@ -196,6 +199,7 @@ export async function setModelPlans(handle: Database, actor: Actor, input: { id:
   const [model] = await handle.select({ id: catalogModels.id, status: catalogModels.status }).from(catalogModels).where(eq(catalogModels.id, input.id));
   if (!model) return { ok: false, code: "not_found" };
   if (model.status === "retired" && input.planIds.length > 0) return { ok: false, code: "retired" };
+  if (FREE_SLOT_IDS.has(input.id)) return { ok: false, code: "automatic" };
   await handle.transaction(async (tx) => {
     await tx
       .update(plans)

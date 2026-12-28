@@ -255,6 +255,52 @@ export async function savePlatformModel(
 }
 
 
+/**
+ * Free models belong to every plan (owner request 2026-12-28): a plan that misses a free
+ * name gets it. An empty name shows nothing, so listing it early is harmless. Paid models
+ * are never added here; only the admin puts them in a plan.
+ */
+export async function offerFreeModelsInEveryPlan(handle: Database): Promise<string[]> {
+  const slots = [...FREE_SLOTS];
+  const rows = await handle.select({ id: plans.id, allowed: plans.allowedModels }).from(plans);
+  const changed: string[] = [];
+  for (const plan of rows) {
+    const missing = slots.filter((id) => !plan.allowed.includes(id));
+    if (missing.length === 0) continue;
+    for (const id of missing) {
+      // One guarded append per name, so an admin edit made meanwhile is not overwritten.
+      await handle
+        .update(plans)
+        .set({ allowedModels: sql`array_append(${plans.allowedModels}, ${id})`, updatedAt: new Date() })
+        .where(and(eq(plans.id, plan.id), sql`not (${id} = any(${plans.allowedModels}))`));
+    }
+    changed.push(plan.id);
+  }
+  return changed;
+}
+
+/** How many models each plan really offers now: a free name with nothing behind it is not one. */
+export async function countOfferedModels(
+  handle: Database,
+  rows: Array<Pick<typeof plans.$inferSelect, "id" | "allowedModels">>,
+): Promise<Record<string, number>> {
+  const ids = [...new Set(rows.flatMap((plan) => plan.allowedModels))];
+  const active = new Set(
+    ids.length
+      ? (
+          await handle
+            .select({ id: catalogModels.id })
+            .from(catalogModels)
+            .where(and(inArray(catalogModels.id, ids), eq(catalogModels.status, "active")))
+        ).map((m) => m.id)
+      : [],
+  );
+  return Object.fromEntries(rows.map((plan) => [plan.id, plan.allowedModels.filter((id) => active.has(id)).length]));
+}
+
+/** Whether the server itself decides which plans show this model. */
+export const isFreeSlot = (id: string): boolean => FREE_SLOTS.has(id);
+
 /** Puts another model behind an existing name, keeping the name and description. */
 export async function replaceBehind(handle: Database, actor: Actor, input: { id: string; source: string }) {
   const row = (await listPlatformModels(handle)).find((m) => m.id === input.id);

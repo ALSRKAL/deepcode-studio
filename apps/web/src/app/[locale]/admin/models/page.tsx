@@ -4,10 +4,10 @@ import { plans, upstreamProviders } from "@deepcode/db";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/guards";
 import { listModelsForAdmin } from "@/lib/modelAdmin";
-import { listNewModels, listPlatformModels, listUpstreamChoices } from "@/lib/platformModels";
+import { isFreeSlot, listNewModels, listPlatformModels, listUpstreamChoices } from "@/lib/platformModels";
 import { checkForNewModels } from "@/lib/newModels";
 import { dismissNewModelsAction } from "@/actions/models";
-import { NewModelForm, PlatformModelForm } from "@/components/models-admin-client";
+import { AddToPlansForm, NewModelForm, PlatformModelForm } from "@/components/models-admin-client";
 import { addModelsToPlanAction, setModelPlansAction, setModelPriceAction, updateModelAction } from "@/actions/models";
 import { Badge, Card, Num } from "@/components/ui/primitives";
 import { LtrIsland } from "@/components/ltr-island";
@@ -45,10 +45,12 @@ export default async function AdminModelsPage({
   const planName = (p: (typeof planRows)[number]) => (locale === "ar" ? p.nameAr : p.nameEn);
   const platform = await listPlatformModels(db().db);
   const fresh = await listNewModels(db().db);
-  const choices = (await listUpstreamChoices(db().db)).filter((c) => c.apiType === "openai-chat-completions").map((c) => ({
+  const offered = await listUpstreamChoices(db().db);
+  const choice = (c: (typeof offered)[number]) => ({
     id: c.id,
     label: `${c.displayName} (${c.upstreamModel}) · ${fmtCtx(c.contextWindow)}${c.vision ? ` · ${t("vision")}` : ""} · ${usd(c.price.input)}/${usd(c.price.output)}`,
-  }));
+  });
+  const choices = offered.filter((c) => c.apiType === "openai-chat-completions").map(choice);
 
   return (
     <div className="grid gap-6">
@@ -89,6 +91,12 @@ export default async function AdminModelsPage({
         </Card>
         </div>
       ) : null}
+
+      <Card className="grid gap-2 p-4">
+        <h2 className="text-[14px] font-semibold">{t("addTitle")}</h2>
+        <p className="text-[12px] leading-6 text-fg-muted">{t("addIntro")}</p>
+        <AddToPlansForm choices={offered.map(choice)} plans={planRows.map((p) => ({ id: p.id, name: planName(p) }))} />
+      </Card>
 
       <Card className="grid gap-1 p-4">
         <h2 className="text-[14px] font-semibold">{t("platformTitle")}</h2>
@@ -250,7 +258,8 @@ export default async function AdminModelsPage({
             <form action={setModelPlansAction} className="grid content-start gap-1.5">
               <span className="text-[12px] text-fg-muted">{t("colPlans")}</span>
               <input type="hidden" name="id" value={m.id} />
-              {planRows.map((p) => (
+              {isFreeSlot(m.id) ? <p className="text-[12px] leading-6 text-fg-subtle">{t("freeEverywhere")}</p> : null}
+              {(isFreeSlot(m.id) ? [] : planRows).map((p) => (
                 <label key={p.id} className="flex items-center gap-2 text-[13px]">
                   <input
                     type="checkbox"
@@ -263,7 +272,7 @@ export default async function AdminModelsPage({
                   {planName(p)}
                 </label>
               ))}
-              {m.status !== "retired" ? (
+              {m.status !== "retired" && !isFreeSlot(m.id) ? (
                 <button type="submit" className={`${small} w-fit`}>
                   {t("savePlans")}
                 </button>

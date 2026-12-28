@@ -1,10 +1,12 @@
 import { and, eq, ne } from "drizzle-orm";
 import { upstreamProviders, type Database } from "@deepcode/db";
 import { invalidateGateway } from "./gateway";
+import { offerFreeModelsInEveryPlan } from "./platformModels";
 import { syncProviderModels, type FetchJson } from "./modelCatalog/sync";
 
 /**
- * The hourly model check (owner request 2026-12-22): new models wait for the admin,
+ * The hourly model check (owner request 2026-12-22): free names are in every plan, new
+ * paid models wait for the admin,
  * and models a provider removed leave the plans by themselves. Names, prices and other
  * choices are left alone (that stays the manual "Sync models now").
  */
@@ -36,7 +38,7 @@ export async function checkForNewModels(
     .from(upstreamProviders)
     .where(and(eq(upstreamProviders.enabled, true), ne(upstreamProviders.catalogFormat, "manual")));
   let added = 0;
-  let changed = false;
+  let changed = (await offerFreeModelsInEveryPlan(handle)).length > 0;
   for (const { id } of providers) {
     try {
       const report = await syncProviderModels(handle, id, { fetchJson: deps.fetchJson ?? quickFetch, automatic: true, now: new Date(now) });

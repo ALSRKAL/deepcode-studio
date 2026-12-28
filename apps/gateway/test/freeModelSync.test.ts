@@ -39,6 +39,7 @@ const PAID = goModel("deepseek-v4.1-flash", {
   capabilities: { tools: { supported: true }, reasoning: { supported: true, effort: ["low", "high", "max"] } },
   limit: { context: 1_000_000 },
 });
+const EXTRA_EMPTY = { "deepcode-comet": null, "deepcode-orbit": null, "deepcode-lumen": null, "deepcode-echo": null };
 const EMBED = { id: "free-embed", type: "embedding", cost: { text: { input: { price: 0 }, output: { price: 0 } } } };
 const NO_TOOLS = goModel("free-no-tools", { cost: { text: { input: { price: 0 }, output: { price: 0 } } }, capabilities: {} });
 
@@ -51,8 +52,17 @@ describe("free model detection", () => {
 
   it("describes strength without the upstream name", () => {
     const [beam, iceman] = freeCandidates({ data: [BEAM, ICEMAN] });
-    expect(strengthLine(beam!)).toBe("Free · deep reasoning · 1M context");
-    expect(strengthLine(iceman!)).toBe("Free · reasoning · 256K context");
+    expect(strengthLine(beam!)).toBe("Free · deep reasoning · 1M context · chats may be used for training");
+    expect(strengthLine(iceman!)).toBe("Free · reasoning · 256K context · chats may be used for training");
+  });
+});
+
+describe("training disclosure", () => {
+  it("believes what OpenCode says over the model's name", () => {
+    const [m] = freeCandidates({ data: [{ ...ICEMAN, go: { training: false } }] });
+    expect(m!.trains).toBe(false);
+    expect(strengthLine(m!)).toBe("Free · reasoning · 256K context");
+    expect(freeCandidates({ data: [{ ...ICEMAN, id: "plain-free", go: { training: true } }] })[0]!.trains).toBe(true);
   });
 });
 
@@ -93,6 +103,12 @@ describe("reasoning level fitting", () => {
     x = b("max");
     fitReasoningEffort(x, ["low", "high"]);
     expect(x.reasoning_effort).toBe("high");
+    x = { reasoning: { effort: "max", summary: "auto" } };
+    fitReasoningEffort(x, ["low", "high"]);
+    expect(x.reasoning).toEqual({ effort: "high", summary: "auto" });
+    x = { reasoning: { effort: "high" } };
+    fitReasoningEffort(x, []);
+    expect(x.reasoning).toBeUndefined();
   });
 });
 
@@ -133,10 +149,11 @@ describe("syncFreeModels (database)", () => {
       "deepcode-spark": "iceman-contributor-free",
       "deepcode-nova": null,
       "deepcode-pulse": null,
+      ...EXTRA_EMPTY,
     });
     const swift = await slot("deepcode-swift");
     expect(swift.route).toMatchObject({ upstreamModel: "beam-contributor", enabled: true });
-    expect(swift.info).toMatchObject({ displayName: "DeepCode Swift", status: "active", isFree: true, description: "Free · deep reasoning · 1M context" });
+    expect(swift.info).toMatchObject({ displayName: "DeepCode Swift", status: "active", isFree: true, description: "Free · deep reasoning · 1M context · chats may be used for training" });
     expect(swift.info!.description).not.toMatch(/beam/i);
     const [price] = await h.gw.deps.db.select().from(modelPrices).where(eq(modelPrices.model, "deepcode-swift"));
     expect(Number(price!.inputPerMTok)).toBe(0);
@@ -157,6 +174,7 @@ describe("syncFreeModels (database)", () => {
       "deepcode-spark": "fresh-free",
       "deepcode-nova": null,
       "deepcode-pulse": null,
+      ...EXTRA_EMPTY,
     });
     expect((await slot("deepcode-spark")).route).toMatchObject({ upstreamModel: "fresh-free", enabled: true });
   });

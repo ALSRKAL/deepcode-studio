@@ -468,8 +468,10 @@ async function dispatch(
       if (forceStream) prepared.body.stream = true;
       // Free slots change model as OpenCode rotates free models; the app sends one fixed
       // set of reasoning levels, so fit it to what this model accepts (freeModelSync.ts).
-      if (FREE_SLOT_IDS.has(opts.model)) {
-        fitReasoningEffort(prepared.body, deps.catalog.info(opts.model)?.capabilities.efforts);
+      // Models the admin added get the same when OpenCode lists their levels.
+      const efforts = deps.catalog.info(opts.model)?.capabilities.efforts;
+      if (FREE_SLOT_IDS.has(opts.model) || (efforts && efforts.length > 0)) {
+        fitReasoningEffort(prepared.body, efforts);
       }
       for (const field of droppedParams(route.provider.id, route.upstreamModel)) delete prepared.body[field];
       const url = route.provider.baseUrls[adapter.apiType]!.replace(/\/$/, "") +

@@ -36,6 +36,8 @@ export interface FreeCandidate {
   reasoning: boolean;
   efforts: string[];
   structuredOutput: boolean;
+  /** OpenCode or the model's maker may train on what users send. */
+  trains: boolean;
   releaseDate: string;
   score: number;
 }
@@ -94,6 +96,7 @@ export function freeCandidates(payload: unknown): FreeCandidate[] {
       reasoning: reasoning?.supported === true,
       efforts,
       structuredOutput: caps.structured_output === true,
+      trains: typeof obj(m.go)?.training === "boolean" ? obj(m.go)!.training === true : /contributor/i.test(m.id),
       releaseDate: typeof m.release_date === "string" ? m.release_date : "",
     };
     out.push({ ...base, score: scoreCandidate(base) });
@@ -111,6 +114,8 @@ export function strengthLine(c: FreeCandidate): string {
   if (ctx >= 1_000_000) parts.push("1M context");
   else if (ctx >= 200_000) parts.push(`${Math.round(ctx / 1024)}K context`);
   if (c.vision) parts.push("sees images");
+  // People choose what code to send, so they are told where they choose the model.
+  if (c.trains) parts.push("chats may be used for training");
   return parts.join(" · ");
 }
 
@@ -233,6 +238,7 @@ export async function syncFreeModels(deps: {
         inputModalities: c.vision ? ["text", "image"] : ["text"],
         capabilities: { tools: true, reasoning: c.reasoning, vision: c.vision, structuredOutput: c.structuredOutput, efforts: c.efforts },
         isFree: true,
+        trainsOnData: c.trains,
         status: "active" as const,
         badge: null,
         sortOrder: 2 + order.indexOf(slot.id),
@@ -268,6 +274,16 @@ export async function syncFreeModels(deps: {
  */
 const LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 export function fitReasoningEffort(body: Record<string, unknown>, efforts: readonly string[] | undefined): void {
+  // The responses format nests the level.
+  const nested = obj(body.reasoning);
+  if (typeof nested?.effort === "string") {
+    const inner: Record<string, unknown> = { reasoning_effort: nested.effort };
+    fitReasoningEffort(inner, efforts);
+    const { effort: _dropped, ...rest } = nested;
+    const next = typeof inner.reasoning_effort === "string" ? { ...rest, effort: inner.reasoning_effort } : rest;
+    if (Object.keys(next).length > 0) body.reasoning = next;
+    else delete body.reasoning;
+  }
   const want = body.reasoning_effort;
   if (typeof want !== "string") return;
   if (!efforts || efforts.length === 0) {

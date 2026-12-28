@@ -21,7 +21,7 @@ export interface NormalizedModel {
   contextWindow: number | null;
   maxOutputTokens: number | null;
   inputModalities: string[];
-  capabilities: { tools?: boolean; reasoning?: boolean; vision?: boolean; structuredOutput?: boolean };
+  capabilities: { tools?: boolean; reasoning?: boolean; vision?: boolean; structuredOutput?: boolean; efforts?: string[] };
   cost: { input: number; output: number; cacheRead?: number; cacheWrite?: number; variable?: boolean } | null;
   isFree: boolean;
   trainsOnData: boolean;
@@ -56,6 +56,12 @@ export const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 /** Prompts may be kept or trained on: contributor models train by definition. */
 function inferTrainsOnData(id: string): boolean {
   return /contributor/i.test(id);
+}
+
+/** OpenCode says it per model (`go.training`); the name is only a fallback for older lists. */
+function opencodeTrains(model: Json, id: string): boolean {
+  const said = obj(model.go)?.training;
+  return typeof said === "boolean" ? said : inferTrainsOnData(id);
 }
 
 function listOf(payload: unknown): unknown[] {
@@ -112,6 +118,7 @@ export function parseOpencodeCatalog(payload: unknown): ParseResult {
           }
         : null;
     const caps = obj(m.capabilities) ?? {};
+    const efforts = strList(obj(caps.reasoning)?.effort);
     const modalities = strList(obj(m.modalities)?.input);
     const limit = obj(m.limit);
     models.push({
@@ -127,10 +134,11 @@ export function parseOpencodeCatalog(payload: unknown): ParseResult {
         reasoning: obj(caps.reasoning)?.supported === true || undefined,
         vision: modalities.some((x) => x.startsWith("image")) || undefined,
         structuredOutput: caps.structured_output === true || undefined,
+        ...(efforts.length > 0 ? { efforts } : {}),
       },
       cost,
       isFree: cost !== null && cost.input === 0 && cost.output === 0,
-      trainsOnData: inferTrainsOnData(id),
+      trainsOnData: opencodeTrains(m, id),
       apis,
     });
   }

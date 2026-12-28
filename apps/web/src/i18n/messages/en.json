@@ -748,7 +748,12 @@
     "planModels": "Models in this plan",
     "manageModels": "Manage models",
     "nameEn": "Name (English)",
-    "nameAr": "Name (Arabic)"
+    "nameAr": "Name (Arabic)",
+    "addTitle": "Add an OpenCode model to any plan",
+    "addIntro": "Every model available now. A paid model shows in a plan only when you add it; free models go to every plan by themselves.",
+    "addSource": "Model (name · context · price in/out per million tokens)",
+    "addChoose": "Choose a model…",
+    "freeEverywhere": "Free model: every plan shows it automatically."
   },
   "home": {
     "eyebrow": "AI coding IDE · Windows · macOS · Linux",

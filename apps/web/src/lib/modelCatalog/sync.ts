@@ -64,7 +64,7 @@ export const NEW_MODEL_NOTE = "New model: not offered to users yet";
 export async function syncProviderModels(
   handle: Database,
   providerId: string,
-  /** `automatic`: the unattended check. It adds, restores and removes, and leaves the rest alone. */
+  /** `automatic`: the unattended check. It adds, restores, removes and refreshes facts; names, status and prices stay. */
   deps: { fetchJson?: FetchJson; now?: Date; automatic?: boolean } = {},
 ): Promise<SyncReport> {
   const now = deps.now ?? new Date();
@@ -154,7 +154,9 @@ export async function syncProviderModels(
         });
         report.added.push(model.id);
       } else if (deps.automatic && prior.status !== "retired") {
-        await tx.update(catalogModels).set({ lastSeenAt: now }).where(eq(catalogModels.id, model.id));
+        // Limits, cost and whether prompts are trained on are the provider's facts, not a choice.
+        const { updatedAt: _unchanged, ...seen } = facts;
+        await tx.update(catalogModels).set(seen).where(eq(catalogModels.id, model.id));
         continue;
       } else {
         const status = prior.status === "retired" ? (hiddenBySync ? "hidden" : "active") : prior.status;
@@ -165,7 +167,7 @@ export async function syncProviderModels(
             ...facts,
             status,
             // Back after being removed: it left every plan, so ask the admin again.
-            ...(deps.automatic && status === "active" ? { note: NEW_MODEL_NOTE } : {}),
+            ...(prior.status === "retired" && status === "active" ? { note: deps.automatic ? NEW_MODEL_NOTE : null } : {}),
             sourceProviderId: prior.sourceProviderId ?? provider.id,
             // A name still equal to the id was never customised: take the upstream name.
             ...(prior.displayName === prior.id ? { displayName: model.displayName } : {}),

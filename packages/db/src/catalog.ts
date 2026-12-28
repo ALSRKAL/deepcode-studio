@@ -268,6 +268,12 @@ export const FREE_MODEL_SLOTS: ReadonlyArray<{ id: string; displayName: string }
   { id: "deepcode-spark", displayName: "DeepCode Spark" },
   { id: "deepcode-nova", displayName: "DeepCode Nova" },
   { id: "deepcode-pulse", displayName: "DeepCode Pulse" },
+  // Room for more free models at once (owner request 2026-12-28); installed apps show any
+  // id the server lists, so these need no app update.
+  { id: "deepcode-comet", displayName: "DeepCode Comet" },
+  { id: "deepcode-orbit", displayName: "DeepCode Orbit" },
+  { id: "deepcode-lumen", displayName: "DeepCode Lumen" },
+  { id: "deepcode-echo", displayName: "DeepCode Echo" },
 ];
 const FREE_SLOT_IDS = FREE_MODEL_SLOTS.map((s) => s.id);
 /** A plan's models: its DeepSeek tier name first (the app's default), then the free slots. */

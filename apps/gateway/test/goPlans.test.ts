@@ -22,7 +22,7 @@ import {
  */
 describe("public plan distribution", () => {
   it("the trial and paid plans get their DeepSeek name then the free slots, Free only the slots; never Synthetic or upstream names", () => {
-    const slots = ["deepcode-swift", "deepcode-spark", "deepcode-nova", "deepcode-pulse"];
+    const slots = ["swift", "spark", "nova", "pulse", "comet", "orbit", "lumen", "echo"].map((name) => `deepcode-${name}`);
     expect(publicModelsFor("free")).toEqual(slots);
     expect([...TRIAL_PLAN.allowedModels]).toEqual(["deepcode-flow", ...slots]);
     expect(GO_PLAN_LAYOUT["starter-monthly"]!.allowedModels).toEqual(["deepcode-plus", ...slots]);

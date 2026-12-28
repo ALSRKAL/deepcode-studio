@@ -2,14 +2,16 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { plans, OPENCODE_GO_PROVIDER, auditLogs, catalogModels, modelRoutes, upstreamProviders } from "@deepcode/db";
-import { listModelsForAdmin } from "@/lib/modelAdmin";
+import { listModelsForAdmin, setModelPlans } from "@/lib/modelAdmin";
 import { syncProviderModels } from "@/lib/modelCatalog/sync";
 import {
   addPlatformModel,
+  countOfferedModels,
   dismissNewModels,
   listNewModels,
   listPlatformModels,
   listUpstreamChoices,
+  offerFreeModelsInEveryPlan,
   replaceBehind,
   savePlatformModel,
 } from "@/lib/platformModels";
@@ -51,6 +53,33 @@ describe("platform model administration", () => {
     expect(ids).not.toContain("deepcode-max");
     expect(ids).not.toContain("iceman-contributor-free"); // trains on prompts
     for (const c of choices) expect(c.price).toBeDefined();
+  });
+
+  it("free names reach every plan by themselves; paid ones only where the admin puts them", async () => {
+    const allowed = async () => (await db().select().from(plans).where(eq(plans.id, world.plan.id)))[0]!;
+    expect((await allowed()).allowedModels).toEqual(["m-a"]);
+    expect(await offerFreeModelsInEveryPlan(db())).toContain(world.plan.id);
+    const after = await allowed();
+    expect(after.allowedModels).toContain("deepcode-swift");
+    expect(after.allowedModels).toContain("deepcode-echo");
+    expect(after.allowedModels).not.toContain("deepcode-max");
+    expect(after.allowedModels).not.toContain("glm-5.3-flash");
+    expect(await offerFreeModelsInEveryPlan(db())).toEqual([]);
+    // Prices pages count what is on, not the empty free names.
+    const counted = (await countOfferedModels(db(), [after]))[after.id]!;
+    expect(counted).toBeGreaterThanOrEqual(1);
+    expect(counted).toBeLessThan(after.allowedModels.length);
+    // The admin cannot take a free name out of one plan by accident.
+    expect(await setModelPlans(db(), actor, { id: "deepcode-swift", planIds: [] })).toEqual({ ok: false, code: "automatic" });
+  });
+
+  it("believes OpenCode about training on prompts, on the hourly check too", async () => {
+    const list = structuredClone(GO) as { data: Array<{ id: string; go?: unknown }> };
+    list.data.find((m) => m.id === "glm-5.3-flash")!.go = { training: true };
+    await checkForNewModels(db(), { fetchJson: async () => list, force: true, onChange: async () => {} });
+    expect((await listUpstreamChoices(db())).map((c) => c.id)).not.toContain("glm-5.3-flash");
+    await checkForNewModels(db(), { fetchJson: async () => GO, force: true, onChange: async () => {} });
+    expect((await listUpstreamChoices(db())).map((c) => c.id)).toContain("glm-5.3-flash");
   });
 
   it("renames without touching the model behind the name", async () => {
