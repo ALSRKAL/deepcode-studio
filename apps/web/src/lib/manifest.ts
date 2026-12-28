@@ -8,23 +8,28 @@ import type { SyncManifest } from "@deepcode/shared";
  * the web environment only (KMS or an offline signing step in production — recorded
  * as an owner item). The signature covers the canonical JSON of the payload.
  */
+/** The key is base64 of PKCS#8 DER; without saying so Node expects PEM and every signature fails. */
+function readPrivateKey(value: string) {
+  return createPrivateKey({ key: Buffer.from(value, "base64"), format: "der", type: "pkcs8" });
+}
+
 export function signingKeyPair(): { keyId: string; publicKeyBase64: string } | null {
   if (!env.MANIFEST_SIGNING_KEY) return null;
-  const privateKey = createPrivateKey(Buffer.from(env.MANIFEST_SIGNING_KEY, "base64"));
+  const privateKey = readPrivateKey(env.MANIFEST_SIGNING_KEY);
   const publicKey = createPublicKey(privateKey).export({ type: "spki", format: "der" });
   return { keyId: env.MANIFEST_KEY_ID, publicKeyBase64: publicKey.toString("base64") };
 }
 
 export function signManifest(manifest: SyncManifest): string | null {
   if (!env.MANIFEST_SIGNING_KEY) return null;
-  const privateKey = createPrivateKey(Buffer.from(env.MANIFEST_SIGNING_KEY, "base64"));
+  const privateKey = readPrivateKey(env.MANIFEST_SIGNING_KEY);
   return sign(null, Buffer.from(canonicalJson(manifest), "utf8"), privateKey).toString("base64");
 }
 
 /** Signs an arbitrary JSON-able item (per-item marketplace signatures). */
 export function signPayload(value: unknown): string | null {
   if (!env.MANIFEST_SIGNING_KEY) return null;
-  const privateKey = createPrivateKey(Buffer.from(env.MANIFEST_SIGNING_KEY, "base64"));
+  const privateKey = readPrivateKey(env.MANIFEST_SIGNING_KEY);
   return sign(null, Buffer.from(canonicalJson(value), "utf8"), privateKey).toString("base64");
 }
 
