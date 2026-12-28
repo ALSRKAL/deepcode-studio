@@ -47,7 +47,7 @@ const EnvSchema = z.object({
   /** Plan tiers allowed to use Synthetic `fast:` (needs a Synthetic plan with Fast mode), e.g. "team". */
   FAST_MODE_TIERS: z.string().default(""),
   /** Voice typing, best first. `chat:` = a chat model of the plan that hears audio; others need a paid balance. */
-  TRANSCRIBE_MODELS: z.string().default("chat:mimo-v2.6-flash,chat:mimo-v2.6-pro,gpt-transcribe"),
+  TRANSCRIBE_MODELS: z.string().default("chat:mimo-v2.6-flash,chat:mimo-v2.6-pro"),
   FFMPEG_PATH: z.string().default("ffmpeg"),
 });
 

@@ -108,7 +108,7 @@ interface Upstream {
  * Session id sent upstream (OpenCode asks for a stable x-opencode-session):
  * stable per subscriber, derived with the pepper so it reveals nothing about them.
  */
-function sessionId(deps: ProxyDeps, userId: string): string {
+export function sessionId(deps: ProxyDeps, userId: string): string {
   return createHmac("sha256", deps.config.pepper).update(`session:${userId}`).digest("hex").slice(0, 32);
 }
 

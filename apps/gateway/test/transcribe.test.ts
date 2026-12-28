@@ -71,7 +71,7 @@ describe("voice typing", () => {
     chmodSync(converter, 0o755);
     const before = { ...h.gw.deps.config };
     Object.assign(h.gw.deps.config, { transcribeModels: ["chat:hearing-model", "second-model"], ffmpegPath: converter });
-    const answer = (content: string, finish_reason = "stop") => ({ json: { choices: [{ finish_reason, message: { content } }] } });
+    const answer = (content: string | null, finish_reason = "stop") => ({ json: { choices: [{ finish_reason, message: { content } }] } });
     // The budget test above used up this account's day.
     await h.gw.deps.redis.del(...(await h.gw.deps.redis.keys("*stt:*")));
     try {
@@ -85,14 +85,17 @@ describe("voice typing", () => {
       expect(audio.format).toBe("mp3");
       expect(Buffer.from(audio.data, "base64").toString()).toBe("MP3:RECORDED-SOUND");
 
-      h.mock.script(t.poolSecrets[0]!, answer("[[NO_SPEECH]]"));
-      expect(await (await send(recording)).json()).toEqual({ text: "" });
-      // Cut off, then empty: neither is passed on as a transcript.
-      for (const bad of [answer("half a sent", "length"), answer("")]) {
+      // Cut off or empty: another model gets its turn.
+      for (const bad of [answer("half a sent", "length"), answer(""), answer(null)]) {
         h.mock.script(t.poolSecrets[0]!, bad, { json: { text: "from the second" } });
         expect(await (await send(recording)).json()).toEqual({ text: "from the second" });
       }
-      Object.assign(h.gw.deps.config, { ffmpegPath: "/nonexistent" });
+      // Two models heard nothing: silence, not an error.
+      Object.assign(h.gw.deps.config, { transcribeModels: ["chat:hearing-model", "chat:other-model"] });
+      h.mock.script(t.poolSecrets[0]!, answer(null), answer(""));
+      const silent = await send(recording);
+      expect([silent.status, await silent.json()]).toEqual([200, { text: "" }]);
+      Object.assign(h.gw.deps.config, { transcribeModels: ["chat:hearing-model", "second-model"], ffmpegPath: "/nonexistent" });
       h.mock.script(t.poolSecrets[0]!, { json: { text: "still works" } });
       expect(await (await send(recording)).json()).toEqual({ text: "still works" });
       await expect(toMp3("/bin/false", Buffer.from("x"))).rejects.toThrow();
