@@ -5,15 +5,17 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/guards";
 import { listModelsForAdmin } from "@/lib/modelAdmin";
 import { isFreeSlot, listNewModels, listPlatformModels, listUpstreamChoices } from "@/lib/platformModels";
-import { checkForNewModels } from "@/lib/newModels";
 import { dismissNewModelsAction } from "@/actions/models";
 import { AddToPlansForm, NewModelForm, PlatformModelForm } from "@/components/models-admin-client";
 import { addModelsToPlanAction, setModelPlansAction, setModelPriceAction, updateModelAction } from "@/actions/models";
+import { Fold, PageHead } from "@/components/admin-ui";
+import { StatusBadge } from "@/components/admin-status";
+import { LocaleLink } from "@/components/locale-link";
 import { Badge, Card, Num } from "@/components/ui/primitives";
 import { LtrIsland } from "@/components/ltr-island";
 
-const input = "h-8 rounded-sm border border-border bg-surface px-2 text-[13px]";
-const small = "inline-flex h-8 items-center rounded-sm border border-border px-3 text-[13px] hover:bg-surface-2";
+const input = "h-9 rounded-sm border border-border bg-surface px-2 text-[13px]";
+const small = "inline-flex h-9 items-center rounded-sm border border-border px-3 text-[13px] hover:bg-surface-2";
 
 const fmtCtx = (n: number | null) => (n === null ? "—" : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M` : `${Math.round(n / 1000)}K`);
 
@@ -26,15 +28,16 @@ export default async function AdminModelsPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ q?: string; provider?: string; free?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; provider?: string; free?: string; status?: string; all?: string }>;
 }) {
   const { locale } = await params;
   const sp = await searchParams;
   await requireAdmin();
   const t = await getTranslations("adminModels");
   const status = (["active", "hidden", "retired", "all"] as const).find((s) => s === sp.status) ?? "active";
-  await checkForNewModels(db().db);
-  const rows = await listModelsForAdmin(db().db, {
+  // The raw catalogue is long and rarely needed: read only when asked for.
+  const catalogueOpen = [sp.all, sp.q, sp.provider, sp.free, sp.status].some((v) => v !== undefined);
+  const rows = !catalogueOpen ? [] : await listModelsForAdmin(db().db, {
     q: sp.q,
     provider: sp.provider || undefined,
     free: sp.free === "1",
@@ -53,11 +56,8 @@ export default async function AdminModelsPage({
   const choices = offered.filter((c) => c.apiType === "openai-chat-completions").map(choice);
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-1">
-        <h1 className="text-scale-lg font-semibold">{t("modelsTitle")}</h1>
-        <p className="text-[13px] leading-6 text-fg-muted">{t("modelsIntro")}</p>
-      </div>
+    <div className="grid gap-10">
+      <PageHead title={t("modelsTitle")} intro={t("modelsIntro")} />
 
       {fresh.length > 0 ? (
         <div id="new-models">
@@ -92,35 +92,98 @@ export default async function AdminModelsPage({
         </div>
       ) : null}
 
-      <Card className="grid gap-2 p-4">
-        <h2 className="text-[14px] font-semibold">{t("addTitle")}</h2>
-        <p className="text-[12px] leading-6 text-fg-muted">{t("addIntro")}</p>
-        <AddToPlansForm choices={offered.map(choice)} plans={planRows.map((p) => ({ id: p.id, name: planName(p) }))} />
-      </Card>
+      <section className="grid gap-3">
+        <div className="grid max-w-prose gap-1.5">
+          <h2 className="text-scale-md font-semibold">{t("platformTitle")}</h2>
+          <p className="text-[14px] leading-7 text-fg-muted">{t("platformIntro")}</p>
+        </div>
+        <Card>
+          {[...platform].sort((x, y) => Number(Boolean(y.current)) - Number(Boolean(x.current))).map((m) => (
+            <Fold
+              key={`${m.id}:${m.displayName}:${m.current?.upstreamModel ?? ""}`}
+              testId={`platform-row-${m.id}`}
+              open={m.upstreamRemoved && m.kind === "tier"}
+              summary={
+                <span className="grid gap-x-6 gap-y-0.5 sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:items-baseline">
+                  <span className="text-[15px] font-medium">
+                    <bdi>{m.displayName}</bdi>
+                  </span>
+                  <span className="min-w-0 text-[13px] leading-6 text-fg-muted">
+                    {m.current ? (
+                      <>
+                        <bdi dir="ltr" className="font-mono text-[12px]">
+                          {m.current.upstreamModel}
+                        </bdi>
+                        {" · "}
+                        {m.kind === "free"
+                          ? t("allPlans")
+                          : planRows
+                              .filter((p) => m.planIds.includes(p.id))
+                              .map(planName)
+                              .join("، ") || t("noPlans")}
+                      </>
+                    ) : (
+                      t("platformNone")
+                    )}
+                  </span>
+                  <span className="flex gap-1.5">
+                    {m.kind === "free" && m.current ? <Badge tone="success">{t("free")}</Badge> : null}
+                    {m.upstreamRemoved && m.kind === "tier" ? <Badge tone="danger">{t("goneShort")}</Badge> : null}
+                  </span>
+                </span>
+              }
+            >
+              <PlatformModelForm
+                choices={choices}
+                model={{
+                  id: m.id,
+                  kind: m.kind,
+                  displayName: m.displayName,
+                  description: m.description,
+                  behind: m.current ? `${m.current.upstreamModel} (${m.current.providerId})` : null,
+                  gone: m.upstreamRemoved,
+                }}
+              />
+              {m.kind === "tier" ? (
+                <form action={setModelPlansAction} className="mt-5 grid gap-2 border-t border-border pt-4" data-testid={`plans-of-${m.id}`}>
+                  <input type="hidden" name="id" value={m.id} />
+                  <p className="text-[14px] font-medium">{t("whichPlans")}</p>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px]">
+                    {planRows.map((p) => (
+                      <label key={p.id} className="flex min-h-10 items-center gap-2">
+                        <input type="checkbox" name="planIds" value={p.id} defaultChecked={m.planIds.includes(p.id)} className="size-4 accent-primary" />
+                        {planName(p)}
+                      </label>
+                    ))}
+                    <button type="submit" className={small}>
+                      {t("savePlans")}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+            </Fold>
+          ))}
+        </Card>
+      </section>
 
-      <Card className="grid gap-1 p-4">
-        <h2 className="text-[14px] font-semibold">{t("platformTitle")}</h2>
-        <p className="text-[12px] leading-6 text-fg-muted">{t("platformIntro")}</p>
-        {platform.map((m) => (
-          <PlatformModelForm
-            key={`${m.id}:${m.displayName}:${m.current?.upstreamModel ?? ""}`}
-            choices={choices}
-            model={{
-              id: m.id,
-              kind: m.kind,
-              displayName: m.displayName,
-              description: m.description,
-              behind: m.current ? `${m.current.upstreamModel} (${m.current.providerId})` : null,
-              gone: m.upstreamRemoved,
-              plans: planRows
-                .filter((p) => m.planIds.includes(p.id))
-                .map(planName)
-                .join(" · "),
-            }}
-          />
-        ))}
-      </Card>
+      <section className="grid gap-3">
+        <div className="grid max-w-prose gap-1.5">
+          <h2 className="text-scale-md font-semibold">{t("addTitle")}</h2>
+          <p className="text-[14px] leading-7 text-fg-muted">{t("addIntro")}</p>
+        </div>
+        <Card className="p-5">
+          <AddToPlansForm choices={offered.map(choice)} plans={planRows.map((p) => ({ id: p.id, name: planName(p) }))} />
+        </Card>
+      </section>
 
+      {catalogueOpen ? null : (
+        <LocaleLink locale={locale} href="/admin/models?all=1" className="w-fit text-[14px] text-fg-muted underline underline-offset-4 hover:text-fg">
+          {t("showCatalogue")}
+        </LocaleLink>
+      )}
+      {catalogueOpen ? (
+      <section className="grid gap-3">
+        <h2 className="text-scale-md font-semibold">{t("catalogue")}</h2>
       <Card className="p-4">
         <form className="flex flex-wrap items-end gap-3" method="get">
           <label className="grid gap-1 text-[12px]">
@@ -192,7 +255,7 @@ export default async function AdminModelsPage({
               <div className="flex flex-wrap items-center gap-1.5">
                 <p className="font-semibold">{m.displayName}</p>
                 {m.isFree ? <Badge tone="success">{t("free")}</Badge> : null}
-                {m.status !== "active" ? <Badge tone={m.status === "retired" ? "danger" : "warning"}>{m.status}</Badge> : null}
+                {m.status !== "active" ? <StatusBadge status={m.status} /> : null}
                 {m.trainsOnData ? <Badge tone="danger">{t("trains")}</Badge> : null}
                 {m.badge ? <Badge tone="primary">{m.badge}</Badge> : null}
               </div>
@@ -281,6 +344,8 @@ export default async function AdminModelsPage({
           </Card>
         ))}
       </div>
+      </section>
+      ) : null}
     </div>
   );
 }

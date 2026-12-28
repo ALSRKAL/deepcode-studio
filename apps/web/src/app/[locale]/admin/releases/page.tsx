@@ -1,65 +1,88 @@
 import { desc } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { releases } from "@deepcode/db";
+import { Fold, PageHead } from "@/components/admin-ui";
+import { StatusBadge } from "@/components/admin-status";
+import { LocaleLink } from "@/components/locale-link";
+import { ImportReleaseForm, PublishBuildButton, ReleaseForms } from "@/components/releases-client";
+import { Badge, Card } from "@/components/ui/primitives";
+import { ago } from "@/lib/ago";
+import { listJobs } from "@/lib/automation";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/guards";
-import { Card, Badge, Num } from "@/components/ui/primitives";
-import { ImportReleaseForm, ReleaseForms } from "@/components/releases-client";
-import { LtrIsland } from "@/components/ltr-island";
+import { isNewerVersion, publishedVersion } from "@/lib/releasePublish";
 
-/** Releases admin (docs/plan/03 §6.5): register builds, promote preview → stable. */
+/** App releases: what customers download now, and the one press that publishes the next (docs/plan/08). */
 export default async function AdminReleasesPage({ params }: { params: Promise<{ locale: string }> }) {
-  await params;
+  const { locale } = await params;
   await requireAdmin();
-  const t = await getTranslations("admin");
-
-  const rows = await db().db.select().from(releases).orderBy(desc(releases.createdAt));
+  const t = await getTranslations("adminReleases");
+  const handle = db().db;
+  const [rows, jobs, live] = await Promise.all([handle.select().from(releases).orderBy(desc(releases.createdAt)), listJobs(handle), publishedVersion(handle)]);
+  const found = jobs.find((j) => j.id === "releases")?.detail.tag;
+  const ready = typeof found === "string" && isNewerVersion(found, live) ? found : null;
+  const auto = jobs.find((j) => j.id === "release_publish")?.enabled ?? false;
+  const versions = [...new Map(rows.map((r) => [`${r.version}:${r.channel}`, rows.filter((x) => x.version === r.version && x.channel === r.channel)])).values()];
 
   return (
-    <div className="grid gap-6">
-      <h1 className="text-scale-lg font-semibold">{t("releases")}</h1>
-      <ImportReleaseForm />
-      <ReleaseForms />
-      <Card className="overflow-x-auto">
-        <table className="w-full text-[14px]">
-          <thead className="text-fg-subtle text-[13px]">
-            <tr>
-              <th className="px-4 py-2 text-start font-medium">{t("version")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("channel")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("platform")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("arch")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("size")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("status")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("sha")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-border">
-                <td className="px-4 py-2">
-                  <LtrIsland className="text-[13px]">{r.version}</LtrIsland>
-                </td>
-                <td className="px-4 py-2">
-                  <Badge tone={r.channel === "stable" ? "success" : "warning"}>{r.channel}</Badge>
-                </td>
-                <td className="px-4 py-2">
-                  {r.platform}-{r.arch} .{r.fileKind}
-                </td>
-                <td className="px-4 py-2">
-                  <Num>{(Number(r.sizeBytes) / 1024 / 1024).toFixed(1)} MB</Num>
-                </td>
-                <td className="px-4 py-2">
-                  <Badge tone={r.publishedAt ? "success" : "warning"}>{r.publishedAt ? "published" : "draft"}</Badge>
-                </td>
-                <td className="px-4 py-2">
-                  <LtrIsland className="text-[11px] text-fg-muted">{r.sha256.slice(0, 12)}…</LtrIsland>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="grid gap-8">
+      <PageHead title={t("title")} intro={t("intro")} />
+      <Card className="grid gap-4 p-5" accent>
+        <p className="text-[15px] leading-7">
+          {live ? t("live", { version: live }) : t("none")} {ready ? <strong className="font-semibold">{t("ready", { tag: ready })}</strong> : t("upToDate")}
+        </p>
+        <ImportReleaseForm ready={ready} />
+        <p className="text-[13px] leading-6 text-fg-muted">
+          {auto ? t("autoOn") : t("autoOff")}{" "}
+          <LocaleLink locale={locale} href="/admin#jobs" className="text-primary underline-offset-4 hover:underline">
+            {t("autoChange")}
+          </LocaleLink>
+        </p>
       </Card>
-      {rows.length === 0 ? <p className="text-fg-muted text-[14px]">{t("noReleases")}</p> : null}
+      {versions.length > 0 ? (
+        <Card>
+          {versions.map((builds) => {
+            const first = builds[0]!;
+            return (
+              <Fold
+                key={first.id}
+                summary={
+                  <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <bdi className="tabular text-[15px] font-medium">{first.version}</bdi>
+                    {first.channel === "stable" ? null : <Badge tone="warning">{t("preview")}</Badge>}
+                    <StatusBadge status={builds.every((b) => b.publishedAt) ? "published" : "draft"} />
+                    <span className="text-[13px] text-fg-muted">
+                      {t("files", { count: builds.length })} · {ago(first.publishedAt ?? first.createdAt, locale)}
+                    </span>
+                  </span>
+                }
+              >
+                <ul className="grid gap-2 text-[14px]">
+                  {builds.map((b) => (
+                    <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <bdi dir="ltr" className="font-mono text-[13px]">
+                        {b.platform} {b.arch} .{b.fileKind}
+                      </bdi>
+                      <bdi dir="ltr" className="tabular text-[13px] text-fg-muted">
+                        {(Number(b.sizeBytes) / 1024 / 1024).toFixed(1)} MB
+                      </bdi>
+                      <bdi dir="ltr" className="font-mono text-[12px] text-fg-subtle" title={b.sha256}>
+                        {b.sha256.slice(0, 12)}…
+                      </bdi>
+                      {b.publishedAt ? null : <PublishBuildButton id={b.id} />}
+                    </li>
+                  ))}
+                </ul>
+              </Fold>
+            );
+          })}
+        </Card>
+      ) : null}
+      <Card>
+        <Fold summary={<span className="text-[14px] text-fg-muted">{t("manual")}</span>}>
+          <ReleaseForms />
+        </Fold>
+      </Card>
     </div>
   );
 }

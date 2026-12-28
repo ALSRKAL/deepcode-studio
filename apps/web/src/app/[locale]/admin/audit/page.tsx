@@ -3,23 +3,22 @@ import { getTranslations } from "next-intl/server";
 import { auditLogs, users } from "@deepcode/db";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/guards";
-import { Card, Num } from "@/components/ui/primitives";
+import { Card } from "@/components/ui/primitives";
+import { PageHead } from "@/components/admin-ui";
+import { ago } from "@/lib/ago";
 import { LtrIsland } from "@/components/ltr-island";
 
 export default async function AdminAuditPage({ params }: { params: Promise<{ locale: string }> }) {
-  await params;
+  const { locale } = await params;
   await requireAdmin();
-  const t = await getTranslations("admin");
+  const t = await getTranslations("adminAudit");
 
   const rows = await db()
     .db.select({
       id: auditLogs.id,
       action: auditLogs.action,
-      targetType: auditLogs.targetType,
       targetId: auditLogs.targetId,
-      actorId: auditLogs.actorId,
       actorEmail: users.email,
-      ip: auditLogs.ip,
       createdAt: auditLogs.createdAt,
     })
     .from(auditLogs)
@@ -29,42 +28,27 @@ export default async function AdminAuditPage({ params }: { params: Promise<{ loc
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-scale-lg font-semibold">{t("audit")}</h1>
-      <Card className="overflow-x-auto">
-        <table className="w-full text-[14px]">
-          <thead className="text-fg-subtle text-[13px]">
-            <tr>
-              <th className="px-4 py-2 text-start font-medium">{t("when")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("action")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("actor")}</th>
-              <th className="px-4 py-2 text-start font-medium">{t("target")}</th>
-              <th className="px-4 py-2 text-start font-medium">ip</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-border">
-                <td className="px-4 py-2">
-                  <Num>{r.createdAt.toISOString().slice(0, 16).replace("T", " ")}</Num>
-                </td>
-                <td className="px-4 py-2">
-                  <LtrIsland className="text-[13px]">{r.action}</LtrIsland>
-                </td>
-                <td className="px-4 py-2 text-fg-muted">{r.actorEmail ?? "—"}</td>
-                <td className="px-4 py-2">
-                  <LtrIsland className="text-[13px] text-fg-muted">
-                    {r.targetType}:{r.targetId?.slice(0, 8) ?? ""}
-                  </LtrIsland>
-                </td>
-                <td className="px-4 py-2">
-                  <Num>{r.ip ?? "—"}</Num>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-      {rows.length === 0 ? <p className="text-fg-muted text-[14px]">{t("emptyAudit")}</p> : null}
+      <PageHead title={t("title")} intro={t("intro")} />
+      {rows.length === 0 ? (
+        <p className="text-[14px] text-fg-muted">{t("empty")}</p>
+      ) : (
+        <Card>
+          <ul>
+            {rows.map((r) => {
+              const key = r.action.replaceAll(".", "_");
+              return (
+                <li key={r.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-border px-5 py-3 text-[14px] first:border-t-0">
+                  <span className="font-medium">{t.has(`actions.${key}`) ? t(`actions.${key}`) : <LtrIsland className="text-[13px]">{r.action}</LtrIsland>}</span>
+                  <LtrIsland className="text-[12px] text-fg-subtle">{r.targetId && r.targetId.length > 24 ? `${r.targetId.slice(0, 8)}…` : (r.targetId ?? "")}</LtrIsland>
+                  <span className="ms-auto text-[13px] text-fg-subtle">
+                    <bdi>{r.actorEmail ?? t("system")}</bdi> · <span title={r.createdAt.toISOString()}>{ago(r.createdAt, locale)}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }

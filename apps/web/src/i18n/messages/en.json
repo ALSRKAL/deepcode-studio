@@ -155,7 +155,7 @@
     "channelStable": "Stable",
     "checksum": "SHA-256 checksum",
     "verifyChecksum": "Verify the download",
-    "verifyBody": "Compare this SHA-256 with the file you downloaded. On macOS/Linux: shasum -a 256 <file>.",
+    "verifyBody": "Compare this SHA-256 with the file you downloaded. On macOS and Linux run shasum -a 256 followed by the file name.",
     "requirementsTitle": "System requirements",
     "requirementsBody": "Windows 10/11, macOS 12+ (Intel or Apple Silicon), or a modern 64-bit Linux with AppImage/deb/rpm. 4 GB RAM minimum, 8 GB recommended.",
     "unsignedTitle": "Unsigned installer",
@@ -283,7 +283,8 @@
     "getStarted2": "Open the app and press Sign in: it opens this site to connect your account.",
     "getStarted3": "Open a project folder and ask the agent for your first change.",
     "downloadApp": "Download the app",
-    "noUsageYet": "No usage yet. Your requests from the app will appear here."
+    "noUsageYet": "No usage yet. Your requests from the app will appear here.",
+    "estimated": "estimated"
   },
   "usage": {
     "title": "Usage",
@@ -396,7 +397,7 @@
     "keyLabel": "Label",
     "keyValue": "Key (write-only — never shown again)",
     "keyWeight": "Weight",
-    "keyConcurrency": "Max concurrency",
+    "keyConcurrency": "At once",
     "added": "Key added. Fingerprint:",
     "fingerprint": "Fingerprint",
     "requests": "Requests",
@@ -417,7 +418,7 @@
     "days": "Days",
     "suspend": "Suspend",
     "unsuspend": "Unsuspend",
-    "revokeAllKeys": "Revoke all keys",
+    "revokeAllKeys": "Sign out everywhere",
     "usage": "Usage",
     "keys": "Keys",
     "devices": "Devices",
@@ -433,7 +434,7 @@
     "marketplaceMcp": "MCP presets",
     "uploadSkill": "Upload skill",
     "publish": "Publish",
-    "unpublish": "Unpublish",
+    "unpublish": "Hide",
     "minTier": "Minimum tier",
     "version": "Version",
     "archiveExecutables": "The archive contains executables — explicit confirmation required.",
@@ -483,7 +484,18 @@
       "billing_cancel_failed": "Could not cancel the paid subscription at the billing provider. Nothing was deleted.",
       "invalid_input": "Invalid input."
     },
-    "status": "Status"
+    "status": "Status",
+    "size": "Size (bytes)",
+    "fileKind": "File type",
+    "nameEn": "Name (English)",
+    "nameAr": "Name (Arabic)",
+    "descriptionEn": "Description (English)",
+    "descriptionAr": "Description (Arabic)",
+    "archive": "Archive (tar or zip)",
+    "addMcp": "Add an MCP preset",
+    "executables": "Has executables",
+    "marketplaceIntro": "Skills and MCP presets shown inside the app.",
+    "marketplaceEmpty": "Nothing here yet."
   },
   "mockBilling": {
     "title": "Test checkout (test mode)",
@@ -643,22 +655,25 @@
     "notConfigured": "Payments are not configured yet."
   },
   "adminPayments": {
-    "title": "UPI payments",
-    "pending": "Waiting for confirmation",
+    "title": "Payments",
+    "pending": "Waiting for you",
     "all": "All",
-    "none": "No payments here.",
+    "none": "No payments here right now.",
     "user": "User",
     "utr": "UTR",
     "approve": "Approve — money received",
     "reject": "Reject",
     "reason": "Reason (optional)",
     "checkFirst": "Approve only after you see the money in your UPI/bank app with the same amount and UTR.",
-    "utrSeenElsewhere": "This UTR is already recorded as a Hajzy (smm) deposit. Do not approve: it is the same bank transfer."
+    "utrSeenElsewhere": "This UTR is already recorded as a Hajzy (smm) deposit. Do not approve: it is the same bank transfer.",
+    "reference": "Reference",
+    "rejectedFor": "Rejected because",
+    "rejectNow": "Confirm rejection"
   },
   "adminModels": {
     "providersTitle": "Model providers",
     "providersIntro": "Where models come from. Sync reads the provider's public model list; new models are added hidden from plans until you choose them.",
-    "addProvider": "Add or edit a provider",
+    "addProvider": "Add another provider (advanced)",
     "preset": "Preset",
     "id": "ID",
     "name": "Name",
@@ -678,7 +693,7 @@
     "never": "never",
     "keys": "Keys",
     "models": "Models",
-    "noKeysWarning": "No active key: requests to this provider will fail. Add one in Pool.",
+    "noKeysWarning": "No key is working and customer requests will fail. Add a key below.",
     "reportAdded": "Added",
     "reportUpdated": "Updated",
     "reportHidden": "Imported hidden",
@@ -686,8 +701,8 @@
     "reportRestored": "Restored",
     "reportSkipped": "Skipped",
     "reportCostChanged": "Upstream cost changed (your price kept)",
-    "modelsTitle": "Models and plan access",
-    "modelsIntro": "Tick the plans that offer each model. Prices are in credits per million tokens (1 credit = $0.000001). Hidden or retired models are never served.",
+    "modelsTitle": "Models",
+    "modelsIntro": "Free models join every plan by themselves. Nobody sees a paid one except in the plans you choose.",
     "newTitle": "{count} new models to decide about",
     "newIntro": "These arrived from a provider and no plan offers them. Give one a DeepCode name and pick its plans, put it behind a name users already have, or ignore it.",
     "newAdd": "Add for users",
@@ -700,8 +715,8 @@
     "newReview": "Review",
     "goneBanner": "The provider removed the real model behind: {names}. Pick a replacement.",
     "goneRow": "The provider no longer lists this model. Choose another one below.",
-    "platformTitle": "DeepCode models (what users see)",
-    "platformIntro": "Rename a model, or put a newer real model behind a plan name. Users only see the DeepCode name. The id stays the same, so installed apps keep working. Swapping also copies the new model's price and facts.",
+    "platformTitle": "What customers see",
+    "platformIntro": "Open a model to change its name, its plans or the real model behind it. Customers see only the DeepCode name.",
     "platformBehind": "Real model now:",
     "platformNone": "none (not offered to users)",
     "platformName": "Name users see",
@@ -763,7 +778,27 @@
     "addIntro": "Every model available now. A paid model shows in a plan only when you add it; free models go to every plan by themselves.",
     "addSource": "Model (name · context · price in/out per million tokens)",
     "addChoose": "Choose a model…",
-    "freeEverywhere": "Free model: every plan shows it automatically."
+    "freeEverywhere": "Free model: every plan shows it automatically.",
+    "plansTitle": "Plans and prices",
+    "plansIntro": "Open a plan to change its price and limits. Customers get the change within minutes.",
+    "planLine": "{credits} credits · {rpm} requests/min · customers: {customers}",
+    "planPrivate": "not shown to visitors",
+    "allPlans": "all plans",
+    "noPlans": "in no plan",
+    "goneShort": "needs a replacement",
+    "whichPlans": "Who sees it?",
+    "showCatalogue": "Every provider model and its price (advanced)",
+    "catalogue": "Every provider model",
+    "sourceTitle": "Source and keys",
+    "sourceIntro": "Where the models come from, and with which key. One working key is enough.",
+    "sourceLine": "Models: {models} · checked {when}",
+    "off": "Off",
+    "keyLine": "Requests: {requests}",
+    "keyUsed": "used {when}",
+    "keyLeft": "{pct}% left",
+    "keyDead": "The provider refused it {when}, so it was stopped by itself. Customers are not affected while another key works.",
+    "addKey": "Add a key",
+    "providerAdvanced": "Provider addresses (advanced)"
   },
   "home": {
     "eyebrow": "AI coding IDE · Windows · macOS · Linux",
@@ -887,7 +922,7 @@
     "requestTitle": "3. Send a request",
     "requestBody": "The gateway supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Google Generative AI.",
     "authTitle": "Authentication",
-    "authBody": "Send Authorization: Bearer <key>. Keys inherit your plan's models and credits.",
+    "authBody": "Send the header Authorization: Bearer followed by your key. A key carries your plan's models and credits.",
     "modelsTitle": "Models and credits",
     "modelsBody": "Every model has a per-million-token credit price. The plan sets the models and monthly credits.",
     "mcpTitle": "MCP and skills",
@@ -952,6 +987,274 @@
     "failed": "Not saved. Check the values.",
     "refresh": "Update rates now",
     "rateDate": "Rate date at the source: {date}",
-    "rateProblem": "The previous rate was kept because the last reading was not accepted:"
+    "rateProblem": "The previous rate was kept because the last reading was not accepted:",
+    "on": "Shown to visitors",
+    "off": "Off"
+  },
+  "adminNav": {
+    "title": "DeepCode admin",
+    "home": "Home",
+    "customers": "Customers",
+    "users": "Users",
+    "payments": "Payments",
+    "selling": "Selling",
+    "plans": "Plans and prices",
+    "models": "Models",
+    "running": "Running",
+    "source": "Source and keys",
+    "releases": "App releases",
+    "marketplace": "Marketplace",
+    "audit": "Log",
+    "close": "Close",
+    "waiting": "waiting for you",
+    "viewSite": "Open the site"
+  },
+  "adminHome": {
+    "allGood": "Everything is working. Nothing needs you.",
+    "allGoodBody": "If something needs you, your phone gets a notification and it appears here first.",
+    "needsNow": "This needs you now",
+    "needsYou": "{count, plural, one {One thing is waiting for you} other {# things are waiting for you}}",
+    "urgent": "Urgent",
+    "attention": {
+      "noKey": {
+        "title": "No key is working",
+        "body": "Every customer request is failing now. Add a new key from the OpenCode account.",
+        "do": "Add a key"
+      },
+      "quotaLow": {
+        "title": "The provider's allowance is almost gone",
+        "body": "{pct}% is left. After that, customer requests stop.",
+        "do": "Open the source"
+      },
+      "errors": {
+        "title": "Many errors right now",
+        "body": "{pct}% of the last hour's requests failed at the provider.",
+        "do": "Open the source"
+      },
+      "modelGone": {
+        "title": "The provider removed a model",
+        "body": "Pick a replacement for {names}. The name customers see stays the same.",
+        "do": "Pick one"
+      },
+      "payments": {
+        "title": "{count, plural, one {A payment is waiting for your approval} other {# payments are waiting for your approval}}",
+        "body": "Check that the money arrived, then approve. The plan starts at once.",
+        "do": "Review payments"
+      },
+      "release": {
+        "title": "Version {tag} is ready",
+        "body": "Customers do not have it yet. It waits for your word.",
+        "do": "Open releases"
+      },
+      "newModels": {
+        "title": "{count, plural, one {A new paid model} other {# new paid models}}",
+        "body": "No customer sees it until you add it to a plan.",
+        "do": "Review models"
+      },
+      "rates": {
+        "title": "An exchange rate did not update",
+        "body": "Customers see the previous rate. Check it, or type it yourself.",
+        "do": "Open prices"
+      },
+      "jobFailed": {
+        "title": "An automatic job failed",
+        "body": "Job: {job}. It tries again by itself at its next time.",
+        "do": "See the jobs"
+      }
+    },
+    "numbers": "Numbers",
+    "income": "Income this month",
+    "paying": "Paying now",
+    "newUsers": "New this week",
+    "ofAll": "of {count}",
+    "requests": "Requests, last 24 hours",
+    "failed": "{pct}% failed",
+    "chart": "Requests, last 14 days",
+    "today": "Today",
+    "ending": "Plans ending this week",
+    "byItself": "Runs by itself",
+    "byItselfBody": "These jobs do not need you. Switch any of them off, or run one now, whenever you like.",
+    "jobRun": "Run now",
+    "jobRunning": "Running…",
+    "jobFailedNow": "It did not work. Try again shortly.",
+    "jobNever": "Has not run yet",
+    "jobOff": "Off",
+    "jobOn": "On",
+    "jobFailed": "Failed {when}",
+    "jobQuiet": "Ran {when}, nothing new",
+    "jobDid": "Ran {when}, {what}",
+    "jobReleases": "Ran {when}, latest is {tag}",
+    "jobs": {
+      "models": {
+        "name": "Follow OpenCode's models",
+        "does": "Free ones join every plan, new paid ones wait for you, removed ones leave."
+      },
+      "rates": {
+        "name": "Exchange rates",
+        "does": "Updates the Yemeni and Saudi riyal and the rupee twice a day."
+      },
+      "payments": {
+        "name": "Close expired payment requests",
+        "does": "A request that was not paid in time closes by itself."
+      },
+      "releases": {
+        "name": "Notice a new app version",
+        "does": "Checks GitHub every hour and tells you when a build is ready."
+      },
+      "release_publish": {
+        "name": "Publish the new version by itself",
+        "does": "When on, every ready build goes to customers without asking you."
+      },
+      "reminders": {
+        "name": "Remind customers before their plan ends",
+        "does": "One email, 3 days before the end."
+      },
+      "alerts": {
+        "name": "Notify your phone",
+        "does": "Anything that needs you reaches your admin app once, without repeats."
+      }
+    },
+    "jobCount": {
+      "models": "{count} new models",
+      "payments": "{count} closed",
+      "reminders": "{count} emails sent",
+      "alerts": "{count} notifications sent"
+    }
+  },
+  "adminStatus": {
+    "active": "Active",
+    "trialing": "Trial",
+    "past_due": "Payment late",
+    "canceled": "Canceled",
+    "expired": "Expired",
+    "suspended": "Suspended",
+    "disabled": "Off",
+    "auth_failed": "Refused by the provider",
+    "cooling_down": "Resting",
+    "awaiting_payment": "Not paid yet",
+    "submitted": "Waiting for you",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "published": "Published",
+    "draft": "Draft",
+    "unpublished": "Hidden",
+    "archived": "Archived",
+    "hidden": "Hidden",
+    "retired": "Retired"
+  },
+  "adminUsers": {
+    "title": "Users",
+    "intro": "Open a user to change their plan, credits or models.",
+    "search": "Search by email or name",
+    "find": "Search",
+    "filters": "Filter",
+    "filter": {
+      "all": "All",
+      "paying": "Paying",
+      "trial": "Trial",
+      "free": "Free",
+      "suspended": "Suspended"
+    },
+    "admin": "Admin",
+    "joined": "Joined {when}",
+    "ends": "Ends {when}",
+    "used": "{pct}% used",
+    "shown": "Showing {shown} of {total}"
+  },
+  "adminUser": {
+    "joined": "Joined {when}",
+    "ends": "Ends {when} ({date})",
+    "creditsUsed": "{used} of {limit} credits used",
+    "extend": "Extend the same plan",
+    "addDays": "+{days} days",
+    "onFree": "No running plan. They are on the free models now.",
+    "changeCredits": "Add or remove credits",
+    "credits": "Credits (minus to remove)",
+    "creditsReason": "Reason (kept in the log)",
+    "creditsReasonDefault": "Admin adjustment",
+    "creditsSave": "Apply",
+    "changePlan": "Change the plan",
+    "changePlanHint": "The new plan starts now with full credits and the current one ends.",
+    "plan": "Plan",
+    "days": "Days",
+    "planSave": "Start the plan",
+    "models": "Extra models for this account",
+    "devices": "Devices ({count})",
+    "revoked": "Revoked",
+    "signOutHint": "Signs the app out on all their devices. They sign in again.",
+    "lastRequests": "Latest requests",
+    "noRequests": "No requests yet.",
+    "creditsCount": "{count} credits",
+    "remove": "Delete the account",
+    "done": "Done",
+    "errors": {
+      "invalid_input": "Check the values.",
+      "not_found": "That plan is no longer running.",
+      "unknown_plan": "No such plan."
+    }
+  },
+  "adminReleases": {
+    "title": "App releases",
+    "intro": "What customers download now, and what comes next.",
+    "live": "Customers are on version {version}.",
+    "none": "Nothing is published.",
+    "ready": "Version {tag} is ready and waits for you to publish it.",
+    "upToDate": "There is nothing newer.",
+    "publish": "Publish {tag} to customers",
+    "publishing": "Publishing…",
+    "other": "Publish another version",
+    "tag": "Version",
+    "stable": "Everyone",
+    "preview": "Preview",
+    "publishOther": "Publish",
+    "autoOn": "Automatic publishing is on: every ready build goes to customers by itself.",
+    "autoOff": "Nothing reaches customers until you press.",
+    "autoChange": "Change",
+    "files": "{count} files",
+    "manual": "Register a file by hand (advanced)"
+  },
+  "adminAudit": {
+    "title": "Log",
+    "intro": "The last 200 changes and who made them.",
+    "empty": "Nothing yet.",
+    "system": "System",
+    "actions": {
+      "marketplace_mcp_publish": "Published an MCP preset",
+      "marketplace_mcp_save": "Saved an MCP preset",
+      "marketplace_mcp_unpublish": "Hid an MCP preset",
+      "marketplace_skill_publish": "Published a skill",
+      "marketplace_skill_unpublish": "Hid a skill",
+      "marketplace_skill_upload": "Uploaded a skill",
+      "model_new_dismiss": "Ignored a new model",
+      "model_plans": "Changed a model's plans",
+      "model_platform": "Edited a DeepCode model",
+      "model_platform_add": "Added a model for customers",
+      "model_price": "Changed a model's price",
+      "model_update": "Edited how a model is shown",
+      "plan_models_bulk_add": "Added models to a plan",
+      "plan_update": "Edited a plan",
+      "pool_key_active": "Turned a key on",
+      "pool_key_disabled": "Turned a key off",
+      "pool_key_create": "Added a key",
+      "price_region_save": "Edited a country's prices",
+      "provider_save": "Edited the provider",
+      "provider_sync": "Synced models",
+      "release_import": "Published a GitHub release",
+      "release_publish": "Published a release file",
+      "release_register": "Registered a release file",
+      "subscription_assign_plan": "Started a plan for a user",
+      "subscription_credit_adjustment": "Changed credits",
+      "subscription_extend": "Extended a plan",
+      "trial_denied_same_computer": "Refused a second trial on one computer",
+      "upi_payment_approve": "Approved a payment",
+      "upi_payment_reject": "Rejected a payment",
+      "user_active": "Reactivated an account",
+      "user_suspended": "Suspended an account",
+      "user_delete": "Deleted an account",
+      "user_models": "Changed an account's models",
+      "user_revoke_all_keys": "Signed a user out everywhere",
+      "job_on": "Turned a job on",
+      "job_off": "Turned a job off"
+    }
   }
 }

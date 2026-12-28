@@ -275,7 +275,6 @@ export interface PlatformModelFormValue {
   behind: string | null;
   /** The provider no longer lists the model behind the name. */
   gone: boolean;
-  plans: string;
 }
 
 /** One DeepCode model: its public name and, for plan models, the real model behind it. */
@@ -289,14 +288,8 @@ export function PlatformModelForm({
   const t = useTranslations("adminModels");
   const [state, action, pending] = useActionState<ActionState, FormData>(savePlatformModelAction, {});
   return (
-    <form action={action} className="grid gap-2 border-t border-border py-3 first:border-t-0" data-testid={`platform-${model.id}`}>
+    <form action={action} className="grid gap-3" data-testid={`platform-${model.id}`}>
       <input type="hidden" name="id" value={model.id} />
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-mono text-[12px] text-fg-subtle" dir="ltr">
-          {model.id}
-        </p>
-        <p className="text-[12px] text-fg-muted">{model.plans}</p>
-      </div>
       <p className="text-[13px]">
         {t("platformBehind")}{" "}
         <span className="font-mono text-[12px]" dir="ltr">

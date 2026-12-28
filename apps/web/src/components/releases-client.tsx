@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
+import { adminButton } from "@/components/admin-ui";
 import {
   registerReleaseAction,
   publishReleaseAction,
@@ -13,56 +14,73 @@ const input =
   "h-10 rounded-sm border border-border bg-surface px-3 text-[14px] placeholder:text-fg-subtle disabled:opacity-50";
 const label = "grid gap-1.5 text-[14px]";
 
-/** One click: import + publish the installers of a GitHub release built by the desktop CI. */
-export function ImportReleaseForm() {
-  const t = useTranslations("admin");
+/** One press publishes the build the hourly check found; any other version is a field away. */
+export function ImportReleaseForm({ ready }: { ready: string | null }) {
+  const t = useTranslations("adminReleases");
+  const a = useTranslations("admin");
   const [state, action, pending] = useActionState<ReleaseState, FormData>(importGithubReleaseAction, {});
   return (
-    <div className="rounded-lg border border-primary/40 bg-surface p-6">
-      <p className="font-medium">{t("importRelease")}</p>
-      <p className="mt-1 text-[13px] text-fg-muted leading-6">{t("importReleaseBody")}</p>
-      <form action={action} className="mt-4 flex flex-wrap items-end gap-3">
-        <label className={label}>
-          <span className="text-fg-muted">{t("importReleaseTag")}</span>
-          <input name="tag" placeholder="v0.1.0" className={`${input} w-40 font-mono`} dir="ltr" />
-        </label>
-        <label className={label}>
-          <span className="text-fg-muted">{t("channel")}</span>
-          <select name="channel" className={input} defaultValue="stable">
-            <option value="stable">stable</option>
-            <option value="preview">preview</option>
-          </select>
-        </label>
-        <button
-          type="submit"
-          disabled={pending}
-          aria-busy={pending}
-          className="h-10 rounded-sm bg-primary px-4 text-[14px] font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-50"
-        >
-          {pending ? "…" : t("importReleaseSubmit")}
-        </button>
-      </form>
+    <div className="grid gap-3">
+      {ready ? (
+        <form action={action}>
+          <input type="hidden" name="tag" value={ready} />
+          <input type="hidden" name="channel" value="stable" />
+          <button type="submit" disabled={pending} aria-busy={pending} className={adminButton.primary}>
+            {pending ? t("publishing") : t("publish", { tag: ready })}
+          </button>
+        </form>
+      ) : null}
+      <details>
+        <summary className="w-fit cursor-pointer text-[14px] text-fg-muted underline-offset-4 hover:text-fg hover:underline">{t("other")}</summary>
+        <form action={action} className="mt-3 flex flex-wrap items-end gap-3">
+          <label className={label}>
+            <span className="text-fg-muted">{t("tag")}</span>
+            <input name="tag" required placeholder="v0.1.0" className={`${input} w-40 font-mono`} dir="ltr" />
+          </label>
+          <label className={label}>
+            <span className="text-fg-muted">{a("channel")}</span>
+            <select name="channel" className={input} defaultValue="stable">
+              <option value="stable">{t("stable")}</option>
+              <option value="preview">{t("preview")}</option>
+            </select>
+          </label>
+          <button type="submit" disabled={pending} className={adminButton.secondary}>
+            {t("publishOther")}
+          </button>
+        </form>
+      </details>
       {state.error ? (
-        <p role="alert" className="mt-3 text-[13px] text-danger">
-          {t.has(`errors.${state.error}`) ? t(`errors.${state.error}`) : state.error}
+        <p role="alert" className="text-[13px] text-danger">
+          {a.has(`errors.${state.error}`) ? a(`errors.${state.error}`) : state.error}
         </p>
       ) : null}
       {state.ok ? (
-        <p role="status" className="mt-3 text-[13px] text-success">
-          {t("importReleaseDone", { count: state.imported ?? 0, tag: state.tag ?? "" })}
+        <p role="status" className="text-[13px] text-success">
+          {a("importReleaseDone", { count: state.imported ?? 0, tag: state.tag ?? "" })}
         </p>
       ) : null}
     </div>
   );
 }
 
+export function PublishBuildButton({ id }: { id: string }) {
+  const t = useTranslations("admin");
+  const [state, action, pending] = useActionState<ReleaseState, FormData>(publishReleaseAction, {});
+  return (
+    <form action={action}>
+      <input type="hidden" name="id" value={id} />
+      <button type="submit" disabled={pending} className="inline-flex h-9 items-center rounded-sm border border-border-strong px-3 text-[13px] hover:bg-surface-2 disabled:opacity-60">
+        {t("publish")}
+      </button>
+      {state.error ? <span className="text-[13px] text-danger">{state.error}</span> : null}
+    </form>
+  );
+}
+
 export function ReleaseForms() {
   const t = useTranslations("admin");
   const [reg, regAction] = useActionState<ReleaseState, FormData>(registerReleaseAction, {});
-  const [pub, pubAction] = useActionState<ReleaseState, FormData>(publishReleaseAction, {});
   return (
-    <div className="rounded-lg border border-border bg-surface p-6">
-      <p className="font-medium mb-3">{t("registerRelease")}</p>
       <form action={regAction} className="grid gap-3 max-w-2xl">
         {reg.error ? <p role="alert" className="text-[13px] text-danger">{reg.error}</p> : null}
         {reg.ok ? <p role="status" className="text-[13px] text-success">✓</p> : null}
@@ -94,7 +112,7 @@ export function ReleaseForms() {
             </select>
           </label>
           <label className={label}>
-            <span className="text-fg-muted">file kind</span>
+            <span className="text-fg-muted">{t("fileKind")}</span>
             <select name="fileKind" className={input} defaultValue="AppImage">
               <option value="exe">exe</option>
               <option value="dmg">dmg</option>
@@ -130,14 +148,5 @@ export function ReleaseForms() {
           {t("registerRelease")}
         </button>
       </form>
-      <form action={pubAction} className="mt-4 flex gap-2 max-w-md">
-        <input name="id" placeholder="release uuid" required className={`${input} grow font-mono`} />
-        <button type="submit" className="h-10 rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2">
-          {t("publishRelease")}
-        </button>
-        {pub.error ? <p className="text-[13px] text-danger">{pub.error}</p> : null}
-        {pub.ok ? <p className="text-[13px] text-success">✓</p> : null}
-      </form>
-    </div>
   );
 }

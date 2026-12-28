@@ -2,6 +2,8 @@
 
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
+import { Fold } from "@/components/admin-ui";
+import { Card } from "@/components/ui/primitives";
 import {
   uploadSkillAction,
   publishSkillAction,
@@ -13,7 +15,7 @@ import {
 } from "@/actions/marketplace";
 
 const input =
-  "h-10 rounded-sm border border-border bg-surface px-3 text-[14px] placeholder:text-fg-subtle disabled:opacity-50";
+  "h-10 w-full min-w-0 rounded-sm border border-border bg-surface px-3 text-[14px] placeholder:text-fg-subtle disabled:opacity-50";
 const label = "grid gap-1.5 text-[14px]";
 
 function Feedback({ state }: { state: MarketplaceState }) {
@@ -30,41 +32,36 @@ export function MarketplaceForms() {
   const t = useTranslations("admin");
   const c = useTranslations("common");
   const [upload, uploadAction] = useActionState<MarketplaceState, FormData>(uploadSkillAction, {});
-  const [skillPub, skillPubAction] = useActionState<MarketplaceState, FormData>(publishSkillAction, {});
-  const [skillUn, skillUnAction] = useActionState<MarketplaceState, FormData>(unpublishSkillAction, {});
   const [preset, presetAction] = useActionState<MarketplaceState, FormData>(saveMcpPresetAction, {});
-  const [presetPub, presetPubAction] = useActionState<MarketplaceState, FormData>(publishMcpPresetAction, {});
-  const [presetUn, presetUnAction] = useActionState<MarketplaceState, FormData>(unpublishMcpPresetAction, {});
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <div className="rounded-lg border border-border bg-surface p-6">
-        <p className="font-medium mb-3">{t("uploadSkill")}</p>
-        <form action={uploadAction} className="grid gap-3">
+    <Card>
+      <Fold summary={<span className="text-[15px] font-medium">{t("uploadSkill")}</span>}>
+        <form action={uploadAction} className="grid max-w-2xl gap-3">
           <Feedback state={upload} />
           <label className={label}>
             <span className="text-fg-muted">slug</span>
             <input name="slug" required pattern="[a-z0-9][a-z0-9-]*" className={input} />
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className={label}>
-              <span className="text-fg-muted">name (en)</span>
+              <span className="text-fg-muted">{t("nameEn")}</span>
               <input name="nameEn" required className={input} />
             </label>
             <label className={label}>
-              <span className="text-fg-muted">الاسم (ar)</span>
+              <span className="text-fg-muted">{t("nameAr")}</span>
               <input name="nameAr" required className={input} />
             </label>
             <label className={label}>
-              <span className="text-fg-muted">description (en)</span>
+              <span className="text-fg-muted">{t("descriptionEn")}</span>
               <input name="descriptionEn" required className={input} />
             </label>
             <label className={label}>
-              <span className="text-fg-muted">الوصف (ar)</span>
+              <span className="text-fg-muted">{t("descriptionAr")}</span>
               <input name="descriptionAr" required className={input} />
             </label>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className={label}>
               <span className="text-fg-muted">{t("version")}</span>
               <input name="version" required defaultValue="1.0.0" className={input} />
@@ -80,7 +77,7 @@ export function MarketplaceForms() {
             </label>
           </div>
           <label className={label}>
-            <span className="text-fg-muted">archive (.tar)</span>
+            <span className="text-fg-muted">{t("archive")}</span>
             <input name="archive" type="file" accept=".tar,.tar.zst,.zip" required className={input} />
           </label>
           <label className="flex items-center gap-2 text-[13px] text-fg-muted">
@@ -91,50 +88,33 @@ export function MarketplaceForms() {
             {t("uploadSkill")}
           </button>
         </form>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <form action={skillPubAction} className="flex gap-2">
-            <input name="slug" placeholder="slug" className={`${input} grow`} required />
-            <button type="submit" className="h-10 rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2">
-              {t("publish")}
-            </button>
-          </form>
-          <form action={skillUnAction} className="flex gap-2">
-            <input name="slug" placeholder="slug" className={`${input} grow`} required />
-            <button type="submit" className="h-10 rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2">
-              {t("unpublish")}
-            </button>
-          </form>
-          <Feedback state={skillPub.ok ? skillPub : skillUn} />
-        </div>
-      </div>
-
-      <div className="rounded-lg border border-border bg-surface p-6">
-        <p className="font-medium mb-3">{t("marketplaceMcp")}</p>
-        <form action={presetAction} className="grid gap-3">
+      </Fold>
+      <Fold summary={<span className="text-[15px] font-medium">{t("addMcp")}</span>}>
+        <form action={presetAction} className="grid max-w-2xl gap-3">
           <Feedback state={preset} />
           <label className={label}>
             <span className="text-fg-muted">slug</span>
             <input name="slug" required pattern="[a-z0-9][a-z0-9-]*" className={input} />
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className={label}>
-              <span className="text-fg-muted">name (en)</span>
+              <span className="text-fg-muted">{t("nameEn")}</span>
               <input name="nameEn" required className={input} />
             </label>
             <label className={label}>
-              <span className="text-fg-muted">الاسم (ar)</span>
+              <span className="text-fg-muted">{t("nameAr")}</span>
               <input name="nameAr" required className={input} />
             </label>
             <label className={label}>
-              <span className="text-fg-muted">description (en)</span>
+              <span className="text-fg-muted">{t("descriptionEn")}</span>
               <input name="descriptionEn" required className={input} />
             </label>
             <label className={label}>
-              <span className="text-fg-muted">الوصف (ar)</span>
+              <span className="text-fg-muted">{t("descriptionAr")}</span>
               <input name="descriptionAr" required className={input} />
             </label>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             <label className={label}>
               <span className="text-fg-muted">{t("version")}</span>
               <input name="version" required defaultValue="1.0.0" className={input} />
@@ -177,22 +157,23 @@ export function MarketplaceForms() {
             {c("save")}
           </button>
         </form>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <form action={presetPubAction} className="flex gap-2">
-            <input name="slug" placeholder="slug" className={`${input} grow`} required />
-            <button type="submit" className="h-10 rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2">
-              {t("publish")}
-            </button>
-          </form>
-          <form action={presetUnAction} className="flex gap-2">
-            <input name="slug" placeholder="slug" className={`${input} grow`} required />
-            <button type="submit" className="h-10 rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2">
-              {t("unpublish")}
-            </button>
-          </form>
-          <Feedback state={presetPub.ok ? presetPub : presetUn} />
-        </div>
-      </div>
-    </div>
+      </Fold>
+    </Card>
+  );
+}
+
+/** Publish or hide the item of this row. */
+export function MarketplaceSwitch({ kind, slug, published }: { kind: "skill" | "mcp"; slug: string; published: boolean }) {
+  const t = useTranslations("admin");
+  const run = kind === "skill" ? (published ? unpublishSkillAction : publishSkillAction) : published ? unpublishMcpPresetAction : publishMcpPresetAction;
+  const [state, action, pending] = useActionState<MarketplaceState, FormData>(run, {});
+  return (
+    <form action={action} className="flex items-center gap-2">
+      <input type="hidden" name="slug" value={slug} />
+      <button type="submit" disabled={pending} className="inline-flex h-9 items-center rounded-sm border border-border-strong px-3 text-[13px] hover:bg-surface-2 disabled:opacity-60">
+        {published ? t("unpublish") : t("publish")}
+      </button>
+      {state.error ? <Feedback state={state} /> : null}
+    </form>
   );
 }
