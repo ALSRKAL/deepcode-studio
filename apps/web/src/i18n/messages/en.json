@@ -118,8 +118,7 @@
     "regions": {
       "IN": "India (INR)",
       "SA": "Saudi Arabia (SAR)",
-      "YE_SANAA": "Yemen – Sana'a (YER)",
-      "YE_ADEN": "Yemen – Aden (YER)",
+      "YE": "Yemen (YER)",
       "WORLD": "Rest of the world (USD)"
     },
     "freeModel": "Free",

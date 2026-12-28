@@ -591,8 +591,8 @@ const TEAM_MODELS = [...PRO_MODELS, "deepcode-architect"];
 
 /** INR prices (paise). */
 export const SYNTHETIC_PLAN_LAYOUT: Record<string, PlanLayout> = {
-  "starter-monthly": { priceCents: 29_900, creditsPerPeriod: 2_500_000, rpmLimit: 20, maxConcurrentStreams: 2, maxDevices: 2, maxOutputTokens: 32_000, allowedModels: STARTER_MODELS },
-  "pro-monthly": { priceCents: 79_900, creditsPerPeriod: 7_000_000, rpmLimit: 40, maxConcurrentStreams: 4, maxDevices: 3, maxOutputTokens: 64_000, allowedModels: PRO_MODELS },
+  "starter-monthly": { priceCents: 34_900, creditsPerPeriod: 2_500_000, rpmLimit: 20, maxConcurrentStreams: 2, maxDevices: 2, maxOutputTokens: 32_000, allowedModels: STARTER_MODELS },
+  "pro-monthly": { priceCents: 89_900, creditsPerPeriod: 7_000_000, rpmLimit: 40, maxConcurrentStreams: 4, maxDevices: 3, maxOutputTokens: 64_000, allowedModels: PRO_MODELS },
   "team-monthly": { priceCents: 199_900, creditsPerPeriod: 20_000_000, rpmLimit: 60, maxConcurrentStreams: 8, maxDevices: 10, maxOutputTokens: 64_000, allowedModels: TEAM_MODELS },
 };
 

@@ -134,6 +134,13 @@
       "when": 1798443000000,
       "tag": "0018_no_trial",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798446600000,
+      "tag": "0019_approved_prices",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
  * Prices by country: the pure part, shared by the server and the browser.
  * Rates come from lib/exchangeRates.ts; the admin edits regions on /admin/plans.
  */
-export const REGION_IDS = ["IN", "SA", "YE_SANAA", "YE_ADEN", "WORLD"] as const;
+export const REGION_IDS = ["IN", "SA", "YE", "WORLD"] as const;
 export type RegionId = (typeof REGION_IDS)[number];
 
 /** Prices shown to a visitor, by region. A region that is off is absent. */
@@ -55,16 +55,13 @@ export function regionFromTimeZone(timeZone: string | undefined): RegionId {
     case "Asia/Riyadh":
       return "SA";
     case "Asia/Aden":
-      return "YE_SANAA";
+      return "YE";
     default:
       return "WORLD";
   }
 }
 
-/** A Yemeni visitor falls back to the other Yemeni rate before the INR price. */
+/** A region that is off, or has no rate yet, falls back to the INR price. */
 export function pickRegion(wanted: RegionId, available: readonly RegionId[]): RegionId {
-  if (available.includes(wanted)) return wanted;
-  if (wanted === "YE_SANAA" && available.includes("YE_ADEN")) return "YE_ADEN";
-  if (wanted === "YE_ADEN" && available.includes("YE_SANAA")) return "YE_SANAA";
-  return "IN";
+  return available.includes(wanted) ? wanted : "IN";
 }

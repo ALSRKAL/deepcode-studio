@@ -10,7 +10,7 @@ import { REGION_IDS, isRegionId, regionalPrice, type RegionId, type RegionPrices
  *
  * INR and SAR come from open.er-api.com (daily; its terms ask for a credit link on the page).
  * Its rial rate is the unused official one, so Yemen comes from sarfrates.com, which lists the
- * cash-market sell rates of Sana'a and Aden separately. That is a page, not an API: a value is
+ * cash-market rate of Sana'a. That is a page, not an API: a value is
  * accepted only inside sane limits and near the last one, else the old rate stays and the
  * admin sees why.
  */
@@ -27,8 +27,7 @@ const MAX_STEP = 0.25;
 const LIMITS: Record<RegionId, readonly [number, number]> = {
   IN: [50, 200],
   SA: [3.6, 3.9],
-  YE_SANAA: [300, 1_200],
-  YE_ADEN: [700, 5_000],
+  YE: [300, 1_200],
   WORLD: [1, 1],
 };
 
@@ -37,17 +36,14 @@ export interface FoundRate {
   date: string | null;
 }
 
-export function parseYemenRates(html: string): Partial<Record<"YE_SANAA" | "YE_ADEN", FoundRate>> {
+/** The dollar's cash-market sell rate in Sana'a, the only Yemeni rate used (owner decision 2026-12-28). */
+export function parseSanaaRate(html: string): FoundRate | undefined {
   const text = html.replace(/<!--.*?-->/g, "").replace(/&#x27;|&#39;|&apos;|’/g, "'");
-  const date = /Rates for ([A-Z][a-z]+ \d{1,2}, \d{4})/.exec(text)?.[1] ?? null;
-  const out: Partial<Record<"YE_SANAA" | "YE_ADEN", FoundRate>> = {};
-  for (const [id, city] of [["YE_ADEN", "Aden"], ["YE_SANAA", "Sana'a"]] as const) {
-    // Table row: city, dollar buy, dollar sell, riyal buy, riyal sell.
-    const row = new RegExp(`<tr[^>]*><td[^>]*>${city}</td><td[^>]*>[\\d,.]+</td><td[^>]*>([\\d,.]+)</td>`).exec(text);
-    const perUsd = Number(row?.[1]?.replace(/,/g, ""));
-    if (Number.isFinite(perUsd) && perUsd > 0) out[id] = { perUsd, date };
-  }
-  return out;
+  // Table row: city, dollar buy, dollar sell, riyal buy, riyal sell.
+  const row = /<tr[^>]*><td[^>]*>Sana'a<\/td><td[^>]*>[\d,.]+<\/td><td[^>]*>([\d,.]+)<\/td>/.exec(text);
+  const perUsd = Number(row?.[1]?.replace(/,/g, ""));
+  if (!Number.isFinite(perUsd) || perUsd <= 0) return undefined;
+  return { perUsd, date: /Rates for ([A-Z][a-z]+ \d{1,2}, \d{4})/.exec(text)?.[1] ?? null };
 }
 
 /** Why a fetched rate must not be used, or null when it is fine. */
@@ -86,12 +82,12 @@ export async function listRegions(handle: Database): Promise<PriceRegion[]> {
 export async function refreshRates(handle: Database, fetchImpl: Fetch = fetch, now = new Date()): Promise<void> {
   const [open, yemen] = await Promise.allSettled([
     fetchOpenRates(fetchImpl),
-    read(YEMEN_RATES_URL, fetchImpl).then(parseYemenRates),
+    read(YEMEN_RATES_URL, fetchImpl).then((html): Partial<Record<RegionId, FoundRate>> => ({ YE: parseSanaaRate(html) })),
   ]);
   for (const region of await listRegions(handle)) {
     if (!region.autoRate || !isRegionId(region.id) || region.id === "WORLD") continue;
-    const source = region.id.startsWith("YE_") ? yemen : open;
-    const found = source.status === "fulfilled" ? (source.value as Partial<Record<RegionId, FoundRate>>)[region.id] : undefined;
+    const source = region.id === "YE" ? yemen : open;
+    const found = source.status === "fulfilled" ? source.value[region.id] : undefined;
     const problem = found ? rateProblem(region.id, found.perUsd, region.perUsd) : source.status === "rejected" ? "unreachable" : "not_found";
     await handle
       .update(priceRegions)

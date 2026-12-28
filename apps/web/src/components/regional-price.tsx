@@ -49,7 +49,7 @@ function useRegion(prices: RegionPrices): RegionId {
   return pickRegion(wanted, available(prices));
 }
 
-/** Keeps "₹299" in order inside an Arabic sentence. */
+/** Keeps "₹349" in order inside an Arabic sentence. */
 const isolate = (price: string) => `\u2066${price}\u2069`;
 
 export function RegionalPrice({ prices, className = "", showCharge = false }: { prices: RegionPrices; className?: string; showCharge?: boolean }) {
