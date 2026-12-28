@@ -104,6 +104,37 @@ describe("voice typing", () => {
     }
   });
 
+  it("asks the best model first, within its daily budget, then the next one", async () => {
+    const converter = join(mkdtempSync(join(tmpdir(), "stt-")), "convert");
+    // 6000 bytes a second: this recording counts as 60 seconds.
+    writeFileSync(converter, "#!/bin/sh\n/usr/bin/head -c 360000 /dev/zero\n");
+    chmodSync(converter, 0o755);
+    const before = { ...h.gw.deps.config };
+    Object.assign(h.gw.deps.config, { transcribeModels: ["gemini:best-model", "chat:hearing-model"], ffmpegPath: converter, transcribeBestMinutesPerDay: 6 });
+    await h.gw.deps.redis.del(...(await h.gw.deps.redis.keys("*stt*")), "none");
+    const best = (text: string, finishReason = "STOP") => ({ json: { candidates: [{ finishReason, content: { parts: [{ text: "hm", thought: true }, { text }] } }] } });
+    const next = { json: { choices: [{ finish_reason: "stop", message: { content: "from the next" } }] } };
+    const say = async () => ((await (await send(recording)).json()) as { text: string }).text;
+    const last = () => h.mock.requestsFor(t.poolSecrets[0]!).at(-1)!;
+    try {
+      // A refusal and a cut-off answer go to the next model; the refusal gives its minute back.
+      h.mock.script(t.poolSecrets[0]!, { status: 500 }, next, best(" ليش ما يشتغل الزر؟ "));
+      expect(await say()).toBe("from the next");
+      expect(await say()).toBe("ليش ما يشتغل الزر؟");
+      expect(last().path).toBe("/google/v1beta/models/best-model:generateContent");
+      const body = last().body as { contents: { parts: { inlineData?: { mimeType: string; data: string } }[] }[] };
+      expect(body.contents[0]!.parts[0]!.inlineData!.mimeType).toBe("audio/mp3");
+      h.mock.script(t.poolSecrets[0]!, best("half a", "MAX_TOKENS"), next);
+      expect(await say()).toBe("from the next");
+      // This account's third (two minutes) is used up: the best model is no longer asked.
+      h.mock.script(t.poolSecrets[0]!, next);
+      expect(await say()).toBe("from the next");
+      expect(last().path).toBe("/openai/v1/chat/completions");
+    } finally {
+      Object.assign(h.gw.deps.config, before);
+    }
+  });
+
   it("uses the pay-as-you-go path of the same provider", () => {
     expect(transcriptionUrl("https://opencode.ai/inference/go/openai/v1")).toBe("https://opencode.ai/inference/openai/v1/audio/transcriptions");
   });

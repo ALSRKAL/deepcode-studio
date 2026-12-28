@@ -46,8 +46,10 @@ const EnvSchema = z.object({
   QUOTA_ALERT_WEBHOOK_URL: z.string().url().optional(),
   /** Plan tiers allowed to use Synthetic `fast:` (needs a Synthetic plan with Fast mode), e.g. "team". */
   FAST_MODE_TIERS: z.string().default(""),
-  /** Voice typing, best first. `chat:` = a chat model of the plan that hears audio; others need a paid balance. */
-  TRANSCRIBE_MODELS: z.string().default("chat:mimo-v2.6-flash,chat:mimo-v2.6-pro"),
+  /** Voice typing, best first. `gemini:`/`chat:` = models of the plan that hear audio; others need a paid balance. */
+  TRANSCRIBE_MODELS: z.string().default("gemini:gemini-4-argon,chat:mimo-v2.6-pro"),
+  /** Minutes of speech a day, for all accounts, that the `gemini:` model may write. */
+  TRANSCRIBE_BEST_MINUTES_PER_DAY: z.coerce.number().min(0).default(15),
   FFMPEG_PATH: z.string().default("ffmpeg"),
 });
 
@@ -91,6 +93,7 @@ export interface GatewayConfig {
   fastModeTiers: string[];
   /** Voice typing models, in order of preference. */
   transcribeModels: string[];
+  transcribeBestMinutesPerDay: number;
   ffmpegPath: string;
   /** Auth snapshot TTL. */
   snapshotTtlSec: number;
@@ -135,6 +138,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     quotaAlertWebhookUrl: e.QUOTA_ALERT_WEBHOOK_URL ?? null,
     fastModeTiers: e.FAST_MODE_TIERS.split(",").map((t) => t.trim()).filter(Boolean),
     transcribeModels: e.TRANSCRIBE_MODELS.split(",").map((t) => t.trim()).filter(Boolean),
+    transcribeBestMinutesPerDay: e.TRANSCRIBE_BEST_MINUTES_PER_DAY,
     ffmpegPath: e.FFMPEG_PATH,
   };
 }

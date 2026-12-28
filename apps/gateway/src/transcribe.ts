@@ -13,8 +13,11 @@ import type { Redis } from "ioredis";
  *
  * The app records up to two minutes and posts the audio; the answer is the text. OpenCode
  * has two ways to do it, both with the same keys as the models:
- * - `chat:<model>`: a chat model that hears audio. MiMo Flash is part of the Go plan, so
- *   this costs nothing extra. It takes mp3, not the app's webm, hence the conversion.
+ * - `gemini:<model>` and `chat:<model>`: models of the Go plan that hear audio, at no extra
+ *   cost. They take mp3, not the app's webm, hence the conversion. Gemini 4 Argon wrote nine
+ *   Arabic sentences, dialect included, without a wrong word; MiMo Pro got one word in ten
+ *   wrong (2026-12-29). Argon uses about 0.1 % of the plan's month per minute, which the chat
+ *   models share, so it has a small daily budget and MiMo Pro takes over after it.
  * - any other name: the transcription endpoint. The Go plan does not include it, so it
  *   draws on the account's pay-as-you-go balance and answers 402 when that is empty.
  *
@@ -36,9 +39,13 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 const CONVERT_TIMEOUT_MS = 20_000;
-/** Short on purpose: longer instructions made the Arabic worse (tried with the real model 2026-12-29). */
+/** The app waits 60 s in all: one stuck model must leave time for the next. */
+const ATTEMPT_TIMEOUT_MS = 25_000;
+/** Tried with the real models (2026-12-29); longer instructions made the Arabic worse. */
 const TRANSCRIBE_PROMPT =
-  "Transcribe this recording verbatim in its own language. Arabic stays in Arabic script, exactly as spoken. Do not answer it. Output only the transcript.";
+  "Transcribe this recording verbatim in its own language. Arabic stays in Arabic script, exactly as spoken, dialect included. English technical words and names go in Latin letters (README, API, login). Do not answer it. Output only the transcript, or nothing if nobody speaks.";
+/** toMp3 writes 48 kbit/s, so the size tells the length. */
+const MP3_BYTES_PER_SECOND = 6_000;
 
 /** What the model writes for noise without speech. */
 const ONLY_A_HUM = /^[嗯啊呃哦\p{P}\s]*$/u;
@@ -64,7 +71,7 @@ export async function handleTranscription(c: Context, deps: Deps, requestId: str
 
   const refund = await spendDailyBudget(deps, sub, audio.byteLength);
   try {
-    const text = await transcribe(deps, { audio, mimeType, extension }, requestId, sessionId(deps, snapshot.userId));
+    const text = await transcribe(deps, { audio, mimeType, extension }, requestId, snapshot.userId);
     return c.json({ text }, 200, { "cache-control": "no-store", [USAGE_HEADERS.requestId]: requestId });
   } catch (err) {
     await refund();
@@ -112,9 +119,9 @@ export function toMp3(ffmpegPath: string, audio: Buffer): Promise<Buffer> {
   });
 }
 
-type Call = { url: string; contentType: string; body: Buffer; read: (json: unknown) => unknown };
+type Call = { url: string; headers: Record<string, string>; body: Buffer; read: (json: unknown) => unknown };
 
-async function transcriptionCall(baseUrl: string, model: string, rec: Recording): Promise<Call> {
+async function transcriptionCall(baseUrl: string, key: string, model: string, rec: Recording): Promise<Call> {
   const form = new FormData();
   form.set("model", model);
   form.set("file", new Blob([rec.audio], { type: rec.mimeType }), `voice.${rec.extension}`);
@@ -122,20 +129,35 @@ async function transcriptionCall(baseUrl: string, model: string, rec: Recording)
   const body = new Response(form);
   return {
     url: transcriptionUrl(baseUrl),
-    contentType: body.headers.get("content-type")!,
+    headers: { authorization: `Bearer ${key}`, "content-type": body.headers.get("content-type")! },
     body: Buffer.from(await body.arrayBuffer()),
     read: (json) => (json as { text?: unknown }).text,
   };
 }
 
-function chatCall(baseUrl: string, model: string, mp3: Buffer): Call {
+function geminiCall(baseUrl: string, key: string, model: string, mp3: Buffer): Call {
+  const parts = [{ inlineData: { mimeType: "audio/mp3", data: mp3.toString("base64") } }, { text: TRANSCRIBE_PROMPT }];
+  return {
+    url: `${baseUrl.replace(/\/$/, "")}/models/${encodeURIComponent(model)}:generateContent`,
+    headers: { "x-goog-api-key": key, "content-type": "application/json" },
+    // Low thinking: as exact, twice as fast and a fifth of the cost.
+    body: Buffer.from(JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { temperature: 0, maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: "low" } } })),
+    read: (json) => {
+      const candidate = (json as { candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[] }).candidates?.[0];
+      if (candidate?.finishReason !== "STOP") return undefined;
+      return (candidate.content?.parts ?? []).filter((part) => !part.thought).map((part) => part.text ?? "").join("");
+    },
+  };
+}
+
+function chatCall(baseUrl: string, key: string, model: string, mp3: Buffer): Call {
   const content = [
     { type: "input_audio", input_audio: { data: mp3.toString("base64"), format: "mp3" } },
     { type: "text", text: TRANSCRIBE_PROMPT },
   ];
   return {
     url: `${baseUrl.replace(/\/$/, "")}/chat/completions`,
-    contentType: "application/json",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
     // With thinking on, the model often thinks about the recording and then writes nothing.
     body: Buffer.from(JSON.stringify({ model, stream: false, temperature: 0, max_tokens: 4096, thinking: { type: "disabled" }, messages: [{ role: "user", content }] })),
     read: (json) => {
@@ -148,42 +170,64 @@ function chatCall(baseUrl: string, model: string, mp3: Buffer): Call {
   };
 }
 
-async function transcribe(deps: Deps, rec: Recording, requestId: string, session: string): Promise<string> {
+/** Takes the recording's seconds from today's budget of the best model, or answers null when it is used up. */
+async function spendBestModel(deps: Deps, userId: string, mp3: Buffer): Promise<(() => Promise<void>) | null> {
+  const seconds = Math.ceil(mp3.length / MP3_BYTES_PER_SECOND);
+  const total = deps.config.transcribeBestMinutesPerDay * 60;
+  const day = Math.floor(deps.now() / DAY_MS);
+  // One account gets at most a third, so nobody uses up everyone's day.
+  const budgets: [string, number][] = [[`stt-best:all:${day}`, total], [`stt-best:${userId}:${day}`, total / 3]];
+  const used = await Promise.all(budgets.map(([key]) => deps.redis.incrby(key, seconds)));
+  await Promise.all(budgets.map(([key]) => deps.redis.pexpire(key, DAY_MS)));
+  const refund = async () => void (await Promise.all(budgets.map(([key]) => deps.redis.decrby(key, seconds))));
+  if (used.every((n, i) => n <= budgets[i]![1])) return refund;
+  await refund();
+  return null;
+}
+
+async function transcribe(deps: Deps, rec: Recording, requestId: string, userId: string): Promise<string> {
   const startedAt = deps.now();
-  const providers = deps.catalog.providers().filter((p) => p.id.startsWith("opencode") && p.baseUrls["openai-chat-completions"]);
+  const session = sessionId(deps, userId);
   // Models in order of preference; the next one is used when one is unknown, busy or down.
   let mp3: Promise<Buffer> | null = null;
   let heardNothing = false;
   for (const entry of deps.config.transcribeModels) {
-    const chat = entry.startsWith("chat:");
-    const model = chat ? entry.slice("chat:".length) : entry;
+    const [, kind, model] = /^(?:(gemini|chat):)?(.+)$/.exec(entry)! as unknown as [string, "gemini" | "chat" | undefined, string];
+    const api = kind === "gemini" ? "google-generative-ai" : "openai-chat-completions";
+    const providers = deps.catalog.providers().filter((p) => p.id.startsWith("opencode") && p.baseUrls[api]);
     for (const provider of providers) {
       const sel = await deps.pool.select(provider.id, model, requestId, new Set());
       if (!sel.key) continue;
+      let refundBest: (() => Promise<void>) | null = null;
       try {
-        const baseUrl = provider.baseUrls["openai-chat-completions"]!;
-        const call = chat
-          ? chatCall(baseUrl, model, await (mp3 ??= toMp3(deps.config.ffmpegPath, rec.audio)))
-          : await transcriptionCall(baseUrl, model, rec);
+        const baseUrl = provider.baseUrls[api]!;
+        let call: Call;
+        if (kind) {
+          const sound = await (mp3 ??= toMp3(deps.config.ffmpegPath, rec.audio));
+          if (kind === "gemini" && !(refundBest = await spendBestModel(deps, userId, sound))) continue;
+          call = (kind === "gemini" ? geminiCall : chatCall)(baseUrl, sel.key.reveal(), model, sound);
+        } else {
+          call = await transcriptionCall(baseUrl, sel.key.reveal(), model, rec);
+        }
         const res = await request(call.url, {
           method: "POST",
           headers: {
-            authorization: `Bearer ${sel.key.reveal()}`,
-            "content-type": call.contentType,
+            ...call.headers,
             "user-agent": "DeepCodeStudio-Gateway/0.1",
             // The plan refuses requests without it.
             ...(provider.sessionHeader ? { [provider.sessionHeader]: session } : {}),
           },
           body: call.body,
           dispatcher: deps.agent,
-          headersTimeout: deps.config.requestTimeoutMs,
-          bodyTimeout: deps.config.requestTimeoutMs,
+          headersTimeout: Math.min(deps.config.requestTimeoutMs, ATTEMPT_TIMEOUT_MS),
+          bodyTimeout: Math.min(deps.config.requestTimeoutMs, ATTEMPT_TIMEOUT_MS),
         });
         const raw = await res.body.text();
         if (res.statusCode === 200) {
+          refundBest = null; // answered: it counts
           const text = call.read(JSON.parse(raw));
           if (typeof text !== "string") throw new Error("no text in the transcription response");
-          if (chat && !text.trim()) {
+          if (kind && !text.trim()) {
             // Sometimes it misses a good recording, so another model listens before we call it silence.
             heardNothing = true;
             deps.logger.info("transcription empty", { requestId, model });
@@ -198,6 +242,7 @@ async function transcribe(deps: Deps, rec: Recording, requestId: string, session
       } catch (err) {
         deps.logger.warn("transcription failed", { requestId, model, err });
       } finally {
+        await refundBest?.();
         await sel.release();
       }
     }

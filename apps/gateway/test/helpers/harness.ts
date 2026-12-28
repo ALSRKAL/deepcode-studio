@@ -66,6 +66,7 @@ export async function startHarness(overrides: Partial<GatewayConfig> = {}): Prom
     quotaAlertWebhookUrl: null,
     fastModeTiers: ["team"],
     transcribeModels: ["first-model", "second-model"],
+    transcribeBestMinutesPerDay: 15,
     ffmpegPath: "ffmpeg",
     snapshotTtlSec: 30,
     ...overrides,
