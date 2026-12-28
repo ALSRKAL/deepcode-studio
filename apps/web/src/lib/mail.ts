@@ -21,16 +21,18 @@ const transport = env.SMTP_URL
     })
   : null;
 
-type MailKey = "verifyEmail" | "accountRecovery";
+type MailKey = "verifyEmail" | "accountRecovery" | "planEnding";
 
 const SUBJECTS: Record<"ar" | "en", Record<MailKey, string>> = {
   ar: {
     verifyEmail: "تأكيد بريدك الإلكتروني — DeepCode Studio",
     accountRecovery: "استعادة الوصول — DeepCode Studio",
+    planEnding: "اشتراكك ينتهي قريباً — DeepCode Studio",
   },
   en: {
     verifyEmail: "Verify your email — DeepCode Studio",
     accountRecovery: "Restore access — DeepCode Studio",
+    planEnding: "Your plan ends soon — DeepCode Studio",
   },
 };
 
@@ -40,12 +42,16 @@ const BODIES: Record<"ar" | "en", Record<MailKey, string>> = {
       "أهلاً بك في DeepCode Studio.\nلتأكيد بريدك الإلكتروني، افتح الرابط التالي:\n{url}\n\nإذا لم تطلب هذا الحساب يمكنك تجاهل الرسالة.",
     accountRecovery:
       "طلب إعادة تعيين كلمة المرور لحسابك.\nالرابط صالح لفترة قصيرة:\n{url}\n\nإذا لم تطلب ذلك، تجاهل الرسالة.",
+    planEnding:
+      "ينتهي اشتراكك في DeepCode Studio يوم {date}.\nلتجديده والاستمرار بنماذج خطتك:\n{url}\n\nلا يُخصم منك شيء تلقائياً. بعد هذا اليوم تبقى النماذج المجانية متاحة لك.",
   },
   en: {
     verifyEmail:
       "Welcome to DeepCode Studio.\nTo verify your email address, open this link:\n{url}\n\nIf you did not create an account, you can ignore this message.",
     accountRecovery:
       "A password reset was requested for your account.\nThis link expires shortly:\n{url}\n\nIf you did not request this, ignore this message.",
+    planEnding:
+      "Your DeepCode Studio plan ends on {date}.\nTo renew and keep your plan's models:\n{url}\n\nNothing is charged automatically. After that day the free models stay available to you.",
   },
 };
 
@@ -55,9 +61,11 @@ export async function sendMail(input: {
   subjectKey: MailKey;
   bodyKey: MailKey;
   url: string;
+  /** Shown where the text says {date}. */
+  date?: string;
 }): Promise<void> {
   const subject = SUBJECTS[input.locale][input.subjectKey];
-  const text = BODIES[input.locale][input.bodyKey].replace("{url}", input.url);
+  const text = BODIES[input.locale][input.bodyKey].replace("{url}", input.url).replace("{date}", input.date ?? "");
   if (!transport) {
     if (process.env.NODE_ENV === "production") {
       throw new Error("SMTP_URL is required in production (verification and reset email cannot be delivered)");

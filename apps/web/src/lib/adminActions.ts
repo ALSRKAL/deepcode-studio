@@ -235,6 +235,37 @@ export async function assignPlan(
   return { ok: true };
 }
 
+/** More days on the plan the user has now; credits stay as they are. */
+export async function extendPlan(
+  db: Database,
+  admin: { id: string; ip?: string },
+  input: { subscriptionId: string; days: number },
+): Promise<AdminOutcome> {
+  const parsed = z.object({ subscriptionId: z.string().uuid(), days: z.coerce.number().int().min(1).max(365) }).safeParse(input);
+  if (!parsed.success) return { ok: false, code: "invalid_input" };
+  const [sub] = await db
+    .update(subscriptions)
+    .set({
+      expiresAt: sql`greatest(${subscriptions.expiresAt}, now()) + make_interval(days => ${parsed.data.days})`,
+      // The end moved, so the reminder is due again before the new one.
+      remindedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(subscriptions.id, parsed.data.subscriptionId), inArray(subscriptions.status, ["trialing", "active", "past_due"])))
+    .returning({ userId: subscriptions.userId });
+  if (!sub) return { ok: false, code: "not_found" };
+  await audit(db, {
+    actorId: admin.id,
+    action: "subscription.extend",
+    targetType: "user",
+    targetId: sub.userId,
+    metadata: { days: parsed.data.days },
+    ip: admin.ip,
+  });
+  await invalidateGateway({ userIds: [sub.userId] });
+  return { ok: true };
+}
+
 export async function revokeAllKeys(
   db: Database,
   admin: { id: string; ip?: string },

@@ -120,6 +120,13 @@
       "when": 1798437386279,
       "tag": "0016_price_regions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798439322109,
+      "tag": "0017_automations",
+      "breakpoints": true
     }
   ]
 }

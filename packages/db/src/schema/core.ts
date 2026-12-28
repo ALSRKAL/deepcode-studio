@@ -143,6 +143,8 @@ export const subscriptions = pgTable(
     billingProvider: billingProvider("billing_provider").notNull().default("manual"),
     providerSubscriptionId: text("provider_subscription_id"),
     cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+    /** When the "your plan ends soon" email went out; once per period. */
+    remindedAt: ts("reminded_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -691,4 +693,18 @@ export const billingSessions = pgTable("billing_sessions", {
   locale: text("locale").notNull().default("en"),
   createdAt: createdAt(),
   completedAt: ts("completed_at"),
+});
+
+/**
+ * Jobs that run by themselves (docs/plan/08). One row per job: the owner's switch, when it
+ * last ran and what came of it. The run is claimed by moving `last_run_at`.
+ */
+export const automations = pgTable("automations", {
+  id: text("id").primaryKey(),
+  enabled: boolean("enabled").notNull(),
+  lastRunAt: ts("last_run_at"),
+  /** Null until the first run ends. */
+  ok: boolean("ok"),
+  detail: jsonb("detail").$type<Record<string, unknown>>(),
+  updatedAt: updatedAt(),
 });

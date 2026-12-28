@@ -28,7 +28,7 @@ const quickFetch: FetchJson = async (url) => {
 /** At most once an hour per server; a provider that does not answer is skipped. */
 export async function checkForNewModels(
   handle: Database,
-  deps: { fetchJson?: FetchJson; now?: number; force?: boolean; onChange?: () => Promise<void> } = {},
+  deps: { fetchJson?: FetchJson; now?: number; force?: boolean; strict?: boolean; onChange?: () => Promise<void> } = {},
 ): Promise<number> {
   const now = deps.now ?? Date.now();
   if (!deps.force && now - lastCheck < INTERVAL_MS) return 0;
@@ -38,6 +38,7 @@ export async function checkForNewModels(
     .from(upstreamProviders)
     .where(and(eq(upstreamProviders.enabled, true), ne(upstreamProviders.catalogFormat, "manual")));
   let added = 0;
+  let failed = 0;
   let changed = (await offerFreeModelsInEveryPlan(handle)).length > 0;
   for (const { id } of providers) {
     try {
@@ -45,9 +46,12 @@ export async function checkForNewModels(
       added += report.added.length;
       changed ||= report.retired.length + report.removedFromPlans.length + report.restored.length > 0;
     } catch (error) {
+      failed += 1;
       console.warn(`[models] could not check ${id} for new models: ${error instanceof Error ? error.message : "error"}`);
     }
   }
   if (changed) await (deps.onChange ?? (() => invalidateGateway({ reloadCatalog: true })))();
+  // The hourly job says so when no list could be read; a page view does not care.
+  if (deps.strict && failed > 0 && failed === providers.length) throw new Error("models_list_unavailable");
   return added;
 }
