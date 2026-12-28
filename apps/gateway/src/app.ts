@@ -309,7 +309,11 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
       if (!rate.allowed) throw new GatewayHttpError("rate_limited", undefined, { retryAfterSec: rate.resetMs / 1000 });
       const now = deps.now();
       const sub = snapshot.subscription;
-      const reason = lockReason(snapshot, now);
+      const locked = lockReason(snapshot, now);
+      // Out of credits with a free model to use is not a locked account: only paid models stop.
+      const freeLeft = listedModels(snapshot).some((m) => deps.catalog.isServable(m) && deps.catalog.info(m)?.free);
+      const paidLocked = locked === "quota_exhausted" && freeLeft;
+      const reason = paidLocked ? null : locked;
       const live = sub ? await deps.limits.peek(`key:${snapshot.keyId}`, sub.id) : null;
       const body: SubscriptionStatusResponse = sub
         ? {
@@ -345,6 +349,7 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
               streams: { limit: sub.plan.maxConcurrentStreams, running: Math.min(live!.running, sub.plan.maxConcurrentStreams) },
             },
             lock: reason ? { reason, renewUrl: renewUrl(deps.config.webOrigin, reason) } : null,
+            paidLock: paidLocked ? { renewUrl: renewUrl(deps.config.webOrigin, "quota_exhausted") } : null,
             serverTime: new Date(now).toISOString(),
           }
         : {
@@ -426,11 +431,6 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
     }
   });
 
-  app.post("/internal/invalidate", async (c) => {    const requestId = uuidv7(deps.now());
-    const given = Buffer.from(c.req.header("authorization")?.replace(/^Bearer /i, "") ?? "");
-    const expected = Buffer.from(deps.config.internalToken);
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
-      return errorResponse(new GatewayHttpError("invalid_api_key"), requestId);
   /** Voice typing: the recording in the body, `{ "text": string }` back (transcribe.ts). */
   app.post("/v1/audio/transcriptions", async (c) => {
     const requestId = uuidv7(deps.now());
@@ -441,6 +441,11 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
     }
   });
 
+  app.post("/internal/invalidate", async (c) => {    const requestId = uuidv7(deps.now());
+    const given = Buffer.from(c.req.header("authorization")?.replace(/^Bearer /i, "") ?? "");
+    const expected = Buffer.from(deps.config.internalToken);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      return errorResponse(new GatewayHttpError("invalid_api_key"), requestId);
     }
     const parsed = InvalidateRequestSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return errorResponse(new GatewayHttpError("bad_request"), requestId);

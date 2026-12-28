@@ -14,7 +14,7 @@ import {
   type StreamUsageNotice,
   type TokenUsage,
 } from "@deepcode/shared";
-import { assertCanSpend, remainingCredits, type AuthSnapshot, type Authenticator, type SubscriptionSnapshot } from "./auth.js";
+import { assertCanUse, outOfCreditsError, remainingCredits, type AuthSnapshot, type Authenticator, type SubscriptionSnapshot } from "./auth.js";
 import type { Catalog, Route } from "./catalog.js";
 import type { GatewayConfig } from "./config.js";
 import { errorResponse, GatewayHttpError } from "./errors.js";
@@ -148,7 +148,7 @@ export async function handleProxy(
   try {
     snapshot = await deps.auth.authenticate(c.req.raw, clientIp(c, deps.config.trustProxy));
     mark("auth");
-    const sub = assertCanSpend(snapshot, deps.now(), deps.config.webOrigin);
+    const sub = assertCanUse(snapshot, deps.now(), deps.config.webOrigin);
     // Read up to the hard cap; a body over the normal limit is shrunk (older images
     // replaced by a note) instead of being refused (oversize.ts).
     const read = await readJsonBody(c.req.raw, deps.config.maxRequestBodyHardBytes);
@@ -207,6 +207,9 @@ export async function handleProxy(
     if (routes.length === 0 || !price || !deps.catalog.isServable(model)) {
       throw new GatewayHttpError("model_not_allowed", "This model is not currently available.");
     }
+    // A free model needs no credits, so it also works after they run out.
+    const costsCredits = price.inputPerMTok > 0 || price.outputPerMTok > 0 || price.cachedInputPerMTok > 0;
+    if (costsCredits && remainingCredits(sub) <= 0) throw outOfCreditsError(deps.config.webOrigin);
     const stream = adapter.isStream(ctx);
     if (adapter.apiType === "google-generative-ai" && stream && ctx.query.get("alt") !== "sse") {
       throw new GatewayHttpError("bad_request", "Streaming requires alt=sse.");
@@ -248,7 +251,7 @@ export async function handleProxy(
       rpmLimit: sub.plan.rpmLimit,
       subscriptionId: sub.id,
       maxStreams: sub.plan.maxConcurrentStreams,
-      remainingCredits: remainingCredits(sub),
+      remainingCredits: costsCredits ? remainingCredits(sub) : Number.MAX_SAFE_INTEGER,
       estimate: reservation,
       requestId,
     };
@@ -282,9 +285,7 @@ export async function handleProxy(
           { retryAfterSec: 5 },
         );
       }
-      throw new GatewayHttpError("quota_exhausted", undefined, {
-        renewUrl: `${deps.config.webOrigin}/dashboard/billing?reason=quota_exhausted`,
-      });
+      throw outOfCreditsError(deps.config.webOrigin);
     }
     cleanups.push(admitted.release);
     mark("limits");

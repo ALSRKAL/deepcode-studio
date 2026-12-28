@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GatewayErrorSchema, SubscriptionStatusResponseSchema, USAGE_HEADERS, uuidv7 } from "@deepcode/shared";
-import { catalogModels, devices, modelPrices, modelRoutes, plans, upstreamPoolKeys, upstreamProviders, usageDaily, usageLogs, users, virtualApiKeys } from "@deepcode/db";
+import { catalogModels, devices, modelPrices, modelRoutes, plans, subscriptions, upstreamPoolKeys, upstreamProviders, usageDaily, usageLogs, users, virtualApiKeys } from "@deepcode/db";
 import { generateVirtualKey, hashVirtualKey, virtualKeyDisplayParts } from "@deepcode/shared/node";
 import { encryptPoolKey } from "@deepcode/shared/node/pool-crypto";
 import { settleBatch, type SettlementRecord } from "../src/metering.js";
@@ -117,6 +117,38 @@ describe("authentication and authorisation", () => {
     const r = await errorOf(await call(h, t, "chat"));
     expect(r).toMatchObject({ status: 402, code: "quota_exhausted" });
     expect(r.body.error.renewUrl).toBeDefined();
+  });
+
+  it("G-06b: out of credits stops paid models only; free ones run until the period ends", async () => {
+    const t = await createTenant(h, { subscription: { creditsLimit: 500, creditsUsed: 500 } });
+    const [paid] = t.models;
+    const free = `${paid}-free`;
+    const db = h.gw.deps.db;
+    const [route] = await db.select().from(modelRoutes).where(eq(modelRoutes.model, paid!));
+    await db.insert(modelRoutes).values({ ...route!, model: free });
+    await db.insert(modelPrices).values({ model: free, inputPerMTok: 0, outputPerMTok: 0, cachedInputPerMTok: 0, effectiveFrom: new Date(0) });
+    await db.insert(catalogModels).values({ id: free, displayName: "Free one", isFree: true, status: "active" });
+    const [sub] = await db.select().from(subscriptions).where(eq(subscriptions.userId, t.userId));
+    await db.update(plans).set({ allowedModels: [paid!, free] }).where(eq(plans.id, sub!.planId));
+    await h.gw.deps.catalog.reload();
+    await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
+
+    const refused = await errorOf(await call(h, t, "chat", { stream: false, model: paid }));
+    expect(refused).toMatchObject({ status: 402, code: "quota_exhausted" });
+    expect(refused.body.error.message).toContain("Free models keep working");
+    expect((await call(h, t, "chat", { stream: false, model: free })).status).toBe(200);
+
+    const status = async () =>
+      SubscriptionStatusResponseSchema.parse(
+        await (await h.gw.app.request("/v1/subscription/status", { headers: { authorization: `Bearer ${t.apiKey}`, "x-forwarded-for": t.ip } })).json(),
+      );
+    expect(await status()).toMatchObject({ lock: null, paidLock: { renewUrl: expect.stringContaining("/dashboard/billing") } });
+
+    // The period itself still ends.
+    await db.update(subscriptions).set({ expiresAt: new Date(Date.now() - 1_000) }).where(eq(subscriptions.id, sub!.id));
+    await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
+    expect(await status()).toMatchObject({ lock: { reason: "expired" }, paidLock: null });
+    expect((await errorOf(await call(h, t, "chat", { stream: false, model: free }))).code).toBe("subscription_expired");
   });
 
   it("G-07: requests over the RPM limit are 429 with Retry-After", async () => {

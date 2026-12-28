@@ -324,12 +324,32 @@ export function renewUrl(webOrigin: string, reason: LockReason): string {
   return `${webOrigin}/dashboard/billing?reason=${reason}`;
 }
 
-/** Step 4 + 6 as errors. */
+/**
+ * Credits are used up but the period is still running (owner request 2026-12-28): models
+ * that cost credits stop, free ones keep working until the period ends.
+ */
+export function outOfCreditsError(webOrigin: string): GatewayHttpError {
+  const url = renewUrl(webOrigin, "quota_exhausted");
+  return new GatewayHttpError(
+    "quota_exhausted",
+    `لا يكفي رصيدك لهذا النموذج. النماذج المجانية تعمل حتى نهاية خطتك، أو جدّد · Not enough credits for this model. Free models keep working until your plan ends, or renew: ${url}`,
+    { renewUrl: url },
+  );
+}
+
+/** Step 4 + 6 as errors: the account may use models that cost credits. */
 export function assertCanSpend(snapshot: AuthSnapshot, now: number, webOrigin: string): SubscriptionSnapshot {
-  const reason = lockReason(snapshot, now);
-  if (reason === "quota_exhausted") {
-    throw new GatewayHttpError("quota_exhausted", undefined, { renewUrl: renewUrl(webOrigin, reason) });
+  const sub = assertCanUse(snapshot, now, webOrigin);
+  if (remainingCredits(sub) <= 0) {
+    throw new GatewayHttpError("quota_exhausted", undefined, { renewUrl: renewUrl(webOrigin, "quota_exhausted") });
   }
+  return sub;
+}
+
+/** The account and its period are fine; credits are not checked. */
+export function assertCanUse(snapshot: AuthSnapshot, now: number, webOrigin: string): SubscriptionSnapshot {
+  const locked = lockReason(snapshot, now);
+  const reason = locked === "quota_exhausted" ? null : locked;
   if (reason === "suspended") throw new GatewayHttpError("key_revoked", "This account is suspended.");
   if (!reason && snapshot.subscription?.status === "trialing" && !snapshot.trialDeviceVerified) {
     throw new GatewayHttpError(

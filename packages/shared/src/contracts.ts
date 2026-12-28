@@ -60,6 +60,8 @@ export const SubscriptionStatusResponseSchema = z.object({
   lock: z
     .object({ reason: LockReasonSchema, renewUrl: z.string() })
     .nullable(),
+  /** Credits are used up but free models still work (2026-12-28); absent from older gateways. */
+  paidLock: z.object({ renewUrl: z.string() }).nullable().optional(),
   serverTime: isoDate,
 });
 export type SubscriptionStatusResponse = z.infer<typeof SubscriptionStatusResponseSchema>;
