@@ -31,6 +31,7 @@ import { SyncService } from "./sync.js";
 import { pollSyntheticQuotas, seedSyntheticKeysFromEnv, syntheticOrigin } from "./synthetic.js";
 import { seedOpencodeGoKeysFromEnv } from "./opencodeGo.js";
 import { syncFreeModels } from "./freeModelSync.js";
+import { handleTranscription } from "./transcribe.js";
 
 const RELOAD_CHANNEL = "deepcode:reload";
 const EXPOSED_HEADERS = [...Object.values(USAGE_HEADERS), "Retry-After"];
@@ -430,6 +431,16 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
     const expected = Buffer.from(deps.config.internalToken);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
       return errorResponse(new GatewayHttpError("invalid_api_key"), requestId);
+  /** Voice typing: the recording in the body, `{ "text": string }` back (transcribe.ts). */
+  app.post("/v1/audio/transcriptions", async (c) => {
+    const requestId = uuidv7(deps.now());
+    try {
+      return await handleTranscription(c, deps, requestId);
+    } catch (err) {
+      return toErrorResponse(err, requestId, logger);
+    }
+  });
+
     }
     const parsed = InvalidateRequestSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return errorResponse(new GatewayHttpError("bad_request"), requestId);

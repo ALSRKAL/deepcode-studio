@@ -46,6 +46,8 @@ const EnvSchema = z.object({
   QUOTA_ALERT_WEBHOOK_URL: z.string().url().optional(),
   /** Plan tiers allowed to use Synthetic `fast:` (needs a Synthetic plan with Fast mode), e.g. "team". */
   FAST_MODE_TIERS: z.string().default(""),
+  /** OpenCode transcription models for voice typing, best first. */
+  TRANSCRIBE_MODELS: z.string().default("gpt-transcribe,whisper-large-v3"),
 });
 
 export interface GatewayConfig {
@@ -86,6 +88,8 @@ export interface GatewayConfig {
   quotaAlertWebhookUrl: string | null;
   /** Plan tiers that may use the `fast:` prefix; empty = fast mode off. */
   fastModeTiers: string[];
+  /** Voice typing models, in order of preference. */
+  transcribeModels: string[];
   /** Auth snapshot TTL. */
   snapshotTtlSec: number;
 }
@@ -128,5 +132,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     quotaPollIntervalMs: e.QUOTA_POLL_INTERVAL_MS,
     quotaAlertWebhookUrl: e.QUOTA_ALERT_WEBHOOK_URL ?? null,
     fastModeTiers: e.FAST_MODE_TIERS.split(",").map((t) => t.trim()).filter(Boolean),
+    transcribeModels: e.TRANSCRIBE_MODELS.split(",").map((t) => t.trim()).filter(Boolean),
   };
 }

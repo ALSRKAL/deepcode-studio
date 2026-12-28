@@ -65,6 +65,7 @@ export async function startHarness(overrides: Partial<GatewayConfig> = {}): Prom
     quotaPollIntervalMs: 900_000,
     quotaAlertWebhookUrl: null,
     fastModeTiers: ["team"],
+    transcribeModels: ["first-model", "second-model"],
     snapshotTtlSec: 30,
     ...overrides,
   };

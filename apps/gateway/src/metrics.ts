@@ -104,6 +104,7 @@ export class Metrics {
     if (path.startsWith("/v1/responses")) return "responses";
     if (path.startsWith("/v1beta/models/")) return "google";
     if (path.startsWith("/v1/models")) return "models";
+    if (path.startsWith("/v1/audio/")) return "audio";
     if (path.startsWith("/v1/subscription/status")) return "subscription_status";
     if (path.startsWith("/v1/sync/manifest")) return "sync_manifest";
     if (path.startsWith("/internal/")) return "internal";
