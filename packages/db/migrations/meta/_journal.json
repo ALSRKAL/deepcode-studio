@@ -141,6 +141,13 @@
       "when": 1798446600000,
       "tag": "0019_approved_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798450200000,
+      "tag": "0020_app_control",
+      "breakpoints": true
     }
   ]
 }

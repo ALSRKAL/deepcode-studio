@@ -708,3 +708,54 @@ export const automations = pgTable("automations", {
   detail: jsonb("detail").$type<Record<string, unknown>>(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Remote control of the installed app (apps/desktop/docs/specs/remote-control-and-light-updates.md).
+ * One row: what is off for everyone, extra text for the agent, and who tries light updates first.
+ */
+export const appControl = pgTable("app_control", {
+  id: integer("id").primaryKey().default(1),
+  disabled: text("disabled").array().notNull().default(sql`'{}'::text[]`),
+  agentNote: text("agent_note").notNull().default(""),
+  /** Lower-case emails. */
+  testers: text("testers").array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: updatedAt(),
+});
+
+/** Short announcements shown at the top of the app until the user closes them. */
+export const appNotices = pgTable("app_notices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  textAr: text("text_ar").notNull(),
+  textEn: text("text_en").notNull(),
+  tone: text("tone").$type<"info" | "warning">().notNull().default("info"),
+  /** Path on our own site, or null. */
+  linkPath: text("link_path"),
+  endsAt: ts("ends_at"),
+  /** Null while shown. */
+  stoppedAt: ts("stopped_at"),
+  createdAt: createdAt(),
+});
+
+/** Light updates: signed packages on GitHub, offered step by step. */
+export const lightUpdates = pgTable(
+  "light_updates",
+  {
+    id: text("id").primaryKey(),
+    /** Higher wins. The app never goes back to a lower one. */
+    sequence: integer("sequence").notNull(),
+    /** The one full version this update was made for. */
+    baseVersion: text("base_version").notNull(),
+    manifestUrl: text("manifest_url").notNull(),
+    signatureUrl: text("signature_url").notNull(),
+    archiveUrl: text("archive_url").notNull(),
+    sizeBytes: credits("size_bytes").notNull().default(0),
+    notesEn: text("notes_en"),
+    notesAr: text("notes_ar"),
+    status: text("status").$type<"draft" | "testers" | "live" | "stopped">().notNull().default("draft"),
+    /** Share of users, used while status is live. */
+    percent: integer("percent").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("light_updates_sequence_uq").on(t.sequence), index("light_updates_base_idx").on(t.baseVersion, t.status)],
+);

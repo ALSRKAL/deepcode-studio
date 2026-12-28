@@ -23,7 +23,9 @@ function Feedback({ state }: { state: MarketplaceState }) {
   if (state.error === "executables_need_confirmation") {
     return <p role="alert" className="text-[13px] text-warning">{t("archiveExecutables")}</p>;
   }
-  if (state.error) return <p role="alert" className="text-[13px] text-danger">{state.error}</p>;
+  const known = { archive_format: "archiveFormat", invalid_skill_md: "archiveSkillMd" } as const;
+  const text = known[state.error as keyof typeof known];
+  if (state.error) return <p role="alert" className="text-[13px] text-danger">{text ? t(text) : state.error}</p>;
   if (state.ok) return <p role="status" className="text-[13px] text-success">✓</p>;
   return null;
 }
@@ -78,7 +80,7 @@ export function MarketplaceForms() {
           </div>
           <label className={label}>
             <span className="text-fg-muted">{t("archive")}</span>
-            <input name="archive" type="file" accept=".tar,.tar.zst,.zip" required className={input} />
+            <input name="archive" type="file" accept=".md,.tar,.tgz,.gz" required className={input} />
           </label>
           <label className="flex items-center gap-2 text-[13px] text-fg-muted">
             <input name="hasExecutables" type="checkbox" value="confirmed" />

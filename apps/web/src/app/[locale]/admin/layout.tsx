@@ -43,6 +43,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
             title: t("running"),
             items: [
               { href: at("/providers"), label: t("source") },
+              { href: at("/control"), label: t("control") },
               { href: at("/releases"), label: t("releases") },
               { href: at("/marketplace"), label: t("marketplace") },
               { href: at("/audit"), label: t("audit") },

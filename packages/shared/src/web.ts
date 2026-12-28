@@ -79,6 +79,60 @@ export const ClientConfigsResponseSchema = z.object({
 });
 export type ClientConfigsResponse = z.infer<typeof ClientConfigsResponseSchema>;
 
+// ---- Remote control of the installed app (GET /api/v1/client/control) ----------
+// Mirrored by apps/desktop/packages/shared/src/remote-control.ts.
+
+/** What the owner can switch off for everyone. Unknown ids are ignored by the app. */
+export const REMOTE_FEATURE_IDS = [
+  "browser-use",
+  "computer-use",
+  "voice-input",
+  "documents",
+  "spreadsheets",
+  "presentations",
+  "pdf",
+  "visualize",
+  "android-emulator",
+  "ios-simulator",
+] as const;
+export type RemoteFeatureId = (typeof REMOTE_FEATURE_IDS)[number];
+
+export const AGENT_NOTE_MAX = 4000;
+
+/** `v` full version, `b` the app's own random number. */
+export const ClientControlQuerySchema = z.object({
+  v: z.string().max(60).regex(/^[0-9A-Za-z.+-]+$/).optional(),
+  b: z.coerce.number().int().min(0).max(99).optional(),
+});
+
+export const ClientControlResponseSchema = z.object({
+  disabled: z.array(z.string()),
+  agentNote: z.string().max(AGENT_NOTE_MAX),
+  notices: z
+    .array(
+      z.object({
+        id: z.string(),
+        text: z.object({ ar: z.string(), en: z.string() }),
+        tone: z.enum(["info", "warning"]),
+        linkPath: z.string().nullable(),
+      }),
+    )
+    .max(5),
+  /** The light update this app should run, if any. */
+  live: z
+    .object({
+      id: z.string(),
+      sequence: z.number().int(),
+      manifestUrl: z.url(),
+      signatureUrl: z.url(),
+      archiveUrl: z.url(),
+    })
+    .nullable(),
+  /** Light updates of this full version that must not run any more. */
+  stopped: z.array(z.string()),
+});
+export type ClientControlResponse = z.infer<typeof ClientControlResponseSchema>;
+
 // ---- Releases manifest (electron-updater UpdateInfo, served as YAML) ----------
 
 /** electron-updater `UpdateInfo`. `sha2` is hex SHA-256 (checked as hex by builder-util-runtime); `sha512` base64. */
