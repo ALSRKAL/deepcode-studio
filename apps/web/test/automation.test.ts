@@ -10,7 +10,9 @@ const HOUR = 3_600_000;
 const NOW = new Date("2027-03-01T10:00:00Z");
 const TAG = "v9.9.9";
 const SUM = "a".repeat(64);
-const FILE = "DeepCode-Studio-9.9.9-linux-x64.AppImage";
+// As in real releases: the file carries the app's own number, not the tag.
+const VERSION = "3.16.2-20270228.900";
+const FILE = `DeepCode-Studio-${VERSION}-linux-x64.AppImage`;
 
 /** GitHub as the release importer sees it. */
 const github = (async (url: string | URL | Request) =>
@@ -18,7 +20,7 @@ const github = (async (url: string | URL | Request) =>
     ? Response.json({
         tag_name: TAG,
         assets: [
-          { name: FILE, size: 10, browser_download_url: `https://example.test/${FILE}` },
+          { name: FILE, size: 10, browser_download_url: `https://github.com/o/r/releases/download/${TAG}/${FILE}` },
           { name: "SHA256SUMS.txt", size: 1, browser_download_url: "https://example.test/sums" },
         ],
       })
@@ -38,7 +40,7 @@ describe("automation", () => {
   });
   afterAll(async () => {
     await db().delete(automations);
-    await db().delete(releases).where(eq(releases.version, "9.9.9"));
+    await db().delete(releases).where(eq(releases.version, VERSION));
     await world.handle.close();
   });
 
@@ -77,12 +79,12 @@ describe("automation", () => {
   it("notices a new build and leaves publishing to the owner until they switch it on", async () => {
     await runJob(db(), "releases", { now: NOW, fetchImpl: github });
     expect((await job("releases")).detail).toEqual({ tag: TAG });
-    expect(await db().select().from(releases).where(eq(releases.version, "9.9.9"))).toHaveLength(0);
+    expect(await db().select().from(releases).where(eq(releases.version, VERSION))).toHaveLength(0);
     expect((await listAttention(db(), NOW)).find((a) => a.kind === "release")?.values.tag).toBe(TAG);
 
     await setJobEnabled(db(), "release_publish", true);
     await runJob(db(), "releases", { now: NOW, fetchImpl: github, force: true });
-    const [row] = await db().select().from(releases).where(eq(releases.version, "9.9.9"));
+    const [row] = await db().select().from(releases).where(eq(releases.version, VERSION));
     expect(row?.publishedAt).toBeInstanceOf(Date);
     expect((await listAttention(db(), NOW)).some((a) => a.kind === "release")).toBe(false);
   });

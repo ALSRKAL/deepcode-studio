@@ -7,7 +7,7 @@ import { pushToAdmins } from "../firebaseAdmin";
 import { sendMail } from "../mail";
 import { checkForNewModels } from "../newModels";
 import { fetchGithubRelease } from "../releaseImport";
-import { isNewerVersion, publishedVersion, publishGithubRelease, releaseRepo } from "../releasePublish";
+import { isNewerVersion, publishedTag, publishGithubRelease, releaseRepo } from "../releasePublish";
 import { siteUrl } from "../siteUrl";
 import { phoneText } from "./phoneText";
 
@@ -107,7 +107,7 @@ export const JOBS = [
     startsOn: true,
     run: async (db, { fetchImpl }) => {
       const { tag } = await fetchGithubRelease(releaseRepo(), null, fetchImpl);
-      if (!isNewerVersion(tag, await publishedVersion(db)) || !(await isOn(db, "release_publish"))) return { tag };
+      if (!isNewerVersion(tag, await publishedTag(db)) || !(await isOn(db, "release_publish"))) return { tag };
       await publishGithubRelease(db, { tag, channel: "stable", fetchImpl });
       return { tag, published: true };
     },

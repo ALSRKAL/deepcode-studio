@@ -10,7 +10,7 @@ import { ago } from "@/lib/ago";
 import { listJobs } from "@/lib/automation";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/guards";
-import { isNewerVersion, publishedVersion } from "@/lib/releasePublish";
+import { isNewerVersion, publishedTag } from "@/lib/releasePublish";
 
 /** App releases: what customers download now, and the one press that publishes the next (docs/plan/08). */
 export default async function AdminReleasesPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -18,7 +18,7 @@ export default async function AdminReleasesPage({ params }: { params: Promise<{ 
   await requireAdmin();
   const t = await getTranslations("adminReleases");
   const handle = db().db;
-  const [rows, jobs, live] = await Promise.all([handle.select().from(releases).orderBy(desc(releases.createdAt)), listJobs(handle), publishedVersion(handle)]);
+  const [rows, jobs, live] = await Promise.all([handle.select().from(releases).orderBy(desc(releases.createdAt)), listJobs(handle), publishedTag(handle)]);
   const found = jobs.find((j) => j.id === "releases")?.detail.tag;
   const ready = typeof found === "string" && isNewerVersion(found, live) ? found : null;
   const auto = jobs.find((j) => j.id === "release_publish")?.enabled ?? false;

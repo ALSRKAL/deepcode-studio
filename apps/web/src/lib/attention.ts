@@ -1,7 +1,7 @@
 import { and, asc, count, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { automations, priceRegions, upiPayments, upstreamPoolKeys, upstreamProviders, usageLogs, type Database } from "@deepcode/db";
 import { listNewModels, listPlatformModels } from "./platformModels";
-import { isNewerVersion, publishedVersion } from "./releasePublish";
+import { isNewerVersion, publishedTag } from "./releasePublish";
 
 /** What waits for the owner. `urgent`: customers are affected now. `todo`: a decision only they can make. */
 export interface Attention {
@@ -35,7 +35,7 @@ export async function listAttention(db: Database, now = new Date()): Promise<Att
     listPlatformModels(db),
     listNewModels(db),
     db.select().from(automations),
-    publishedVersion(db),
+    publishedTag(db),
     db.select({ id: priceRegions.id }).from(priceRegions).where(and(eq(priceRegions.enabled, true), eq(priceRegions.autoRate, true), isNotNull(priceRegions.rateError))),
   ]);
   const out: Attention[] = [];
