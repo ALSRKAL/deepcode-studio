@@ -8,6 +8,9 @@ import { LtrIsland } from "@/components/ltr-island";
 import { LocaleLink } from "@/components/locale-link";
 import { PlanForm } from "@/components/models-admin-client";
 import { formatPrice } from "@/lib/money";
+import { listRegions, regionalPrices } from "@/lib/exchangeRates";
+import { isRegionId } from "@/lib/regions";
+import { RefreshRatesButton, RegionForm } from "@/components/price-regions-admin";
 
 /**
  * Plans (docs/plan/03 §6.3, owner request 2026-11-15): every plan field is
@@ -21,11 +24,42 @@ export default async function AdminPlansPage({ params }: { params: Promise<{ loc
 
   const planRows = await db().db.select().from(plans).orderBy(asc(plans.sortOrder));
   const models = await db().db.select({ id: catalogModels.id, name: catalogModels.displayName, status: catalogModels.status, isFree: catalogModels.isFree }).from(catalogModels);
+  const tr = await getTranslations("priceRegions");
+  const regions = await listRegions(db().db);
+  const paidPlans = planRows.filter((plan) => plan.isPublic && plan.priceCents > 0);
+  const previews = await regionalPrices(db().db, paidPlans, { includeOff: true });
   const byId = new Map(models.map((m) => [m.id, m]));
 
   return (
     <div className="grid gap-6">
       <h1 className="text-scale-lg font-semibold">{ta("plans")}</h1>
+      <Card className="grid gap-1 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">{tr("title")}</h2>
+          <RefreshRatesButton />
+        </div>
+        <p className="text-[13px] leading-6 text-fg-muted">{tr("intro")}</p>
+        {regions.map((region) => {
+          const id = region.id;
+          if (!isRegionId(id)) return null;
+          return (
+            <RegionForm
+              key={id}
+              region={{
+                id,
+                currency: region.currency,
+                perUsd: region.perUsd,
+                markupPct: region.markupPct,
+                enabled: region.enabled,
+                autoRate: region.autoRate,
+                rateDate: region.rateDate,
+                rateError: region.rateError,
+                preview: paidPlans.flatMap((plan) => previews[plan.id]?.[id] ?? []),
+              }}
+            />
+          );
+        })}
+      </Card>
       {planRows.map((plan) => (
         <Card key={plan.id} className="grid gap-4 p-5">
           <div className="flex flex-wrap items-center gap-2">

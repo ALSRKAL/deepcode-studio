@@ -6,7 +6,8 @@ import { plans } from "@deepcode/db";
 import { and, eq } from "drizzle-orm";
 import { Card, Badge, Num, Progress } from "@/components/ui/primitives";
 import { CancelButton, PortalButton, ChoosePlanButton } from "@/components/billing-client";
-import { formatPrice } from "@/lib/money";
+import { regionalPrices } from "@/lib/exchangeRates";
+import { RegionPicker, RegionalPrice } from "@/components/regional-price";
 import { env } from "@/lib/env";
 
 /** Billing page (docs/plan/03 §5.1): plan, renewal, change plan, cancel. */
@@ -31,6 +32,7 @@ export default async function BillingPage({
     .where(and(eq(plans.isPublic, true)))
     .orderBy(plans.sortOrder);
 
+  const prices = await regionalPrices(db().db, publicPlans);
   const canceled = status?.status === "canceled";
 
   return (
@@ -95,8 +97,8 @@ export default async function BillingPage({
           {publicPlans.map((plan) => (
             <Card key={plan.id} className="p-5 flex flex-col gap-3">
               <p className="font-semibold">{loc === "ar" ? plan.nameAr : plan.nameEn}</p>
-              <p className="flex items-baseline gap-1.5">
-                <Num className="text-scale-md">{formatPrice(plan.priceCents, plan.currency)}</Num>
+              <p className="flex flex-wrap items-baseline gap-1.5">
+                <RegionalPrice prices={prices[plan.id] ?? {}} className="text-scale-md" showCharge={plan.priceCents > 0} />
                 <span className="text-fg-muted text-[13px]">{plan.interval === "year" ? p("perYear") : p("perMonth")}</span>
               </p>
               <p className="text-[13px] text-fg-muted">
@@ -114,7 +116,10 @@ export default async function BillingPage({
             </Card>
           ))}
         </div>
-        <p className="mt-3 text-[13px] text-fg-subtle">{p("sub")}</p>
+        <div className="mt-3 grid gap-2 text-[13px] text-fg-subtle">
+          <RegionPicker prices={prices[publicPlans[0]?.id ?? ""] ?? {}} />
+          <p>{p("sub")}</p>
+        </div>
       </section>
     </div>
   );

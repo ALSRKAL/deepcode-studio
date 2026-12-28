@@ -1,5 +1,5 @@
 /** Price display: Western digits in both locales (docs/plan/03 §1.5), symbol by currency. */
-const SYMBOLS: Record<string, string> = { INR: "₹", USD: "$", EUR: "€", SAR: "SAR " };
+const SYMBOLS: Record<string, string> = { INR: "₹", USD: "$", EUR: "€", SAR: "SAR ", YER: "YER " };
 
 export function formatPrice(amountMinor: number, currency: string): string {
   // Whole amounts read as ₹1,999, not ₹1999.00; paise only when there are any.

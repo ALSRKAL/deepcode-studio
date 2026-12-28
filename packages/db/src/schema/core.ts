@@ -7,6 +7,7 @@ import {
   bigint,
   boolean,
   check,
+  doublePrecision,
   customType,
   date,
   index,
@@ -598,6 +599,35 @@ export const syncState = pgTable("sync_state", {
   revision: credits("revision").notNull().default(1),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Prices by country (owner request 2026-12-28). Plans keep one INR price; each region
+ * shows it in the local currency: INR -> USD -> local, plus the region's markup.
+ * `IN` holds the rupee rate every other region is converted from.
+ */
+export const priceRegions = pgTable(
+  "price_regions",
+  {
+    id: text("id").primaryKey(),
+    currency: text("currency").notNull(),
+    /** Local units per US dollar; null until the first fetch or a manual value. */
+    perUsd: doublePrecision("per_usd"),
+    markupPct: integer("markup_pct").notNull().default(0),
+    /** Off: visitors from this region see the INR price. */
+    enabled: boolean("enabled").notNull().default(false),
+    /** Off: the admin's own rate stays until they change it. */
+    autoRate: boolean("auto_rate").notNull().default(true),
+    /** The day the source gives for its rate, which can be older than the fetch. */
+    rateDate: text("rate_date"),
+    rateError: text("rate_error"),
+    checkedAt: ts("checked_at"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("price_regions_rate_ck", sql`${t.perUsd} is null or ${t.perUsd} > 0`),
+    check("price_regions_markup_ck", sql`${t.markupPct} between 0 and 200`),
+  ],
+);
 
 /** Server-side checkout sessions (the mock provider; Stripe holds its own). */
 /**

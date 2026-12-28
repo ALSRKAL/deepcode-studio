@@ -2,7 +2,10 @@ import { getTranslations } from "next-intl/server";
 import { plans } from "@deepcode/db";
 import { SignedInSwitch } from "@/components/signed-in";
 import { ButtonLink } from "@/components/ui/button";
-import { formatPrice } from "@/lib/money";
+import { db } from "@/lib/db";
+import { regionalPrices } from "@/lib/exchangeRates";
+import { countOfferedModels } from "@/lib/platformModels";
+import { RegionPicker, RegionalPrice } from "@/components/regional-price";
 
 /**
  * Compact plan comparison for the landing page. Phones get a stacked list with
@@ -12,6 +15,8 @@ import { formatPrice } from "@/lib/money";
 export async function PlanTable({ rows, locale }: { rows: Array<typeof plans.$inferSelect>; locale: string }) {
   const t = await getTranslations({ locale: locale as "ar" | "en", namespace: "pricing" });
   if (rows.length === 0) return <p className="text-[15px] text-fg-muted">{t("empty")}</p>;
+  const prices = await regionalPrices(db().db, rows);
+  const offered = await countOfferedModels(db().db, rows);
   const pro = rows.find((plan) => plan.tier === "pro")?.id;
   const name = (plan: (typeof rows)[number]) => (locale === "ar" ? plan.nameAr : plan.nameEn);
   const ctaFor = (plan: (typeof rows)[number]) => {
@@ -36,11 +41,11 @@ export async function PlanTable({ rows, locale }: { rows: Array<typeof plans.$in
                 ) : null}
               </div>
               <p className="mt-1 flex items-baseline gap-1.5">
-                <span className="tabular text-[15px] font-semibold">{formatPrice(plan.priceCents, plan.currency)}</span>
+                <RegionalPrice prices={prices[plan.id] ?? {}} className="text-[15px] font-semibold" />
                 <span className="text-[12px] text-fg-muted">{t("perMonth")}</span>
               </p>
               <p className="mt-1 text-[12px] text-fg-muted">
-                {plan.creditsPerPeriod.toLocaleString("en-US")} {t("credits")} · {t("modelsCount", { count: plan.allowedModels.length })} · {t("devicesCount", { count: plan.maxDevices })}
+                {plan.creditsPerPeriod.toLocaleString("en-US")} {t("credits")} · {t("modelsCount", { count: (offered[plan.id] ?? 0) })} · {t("devicesCount", { count: plan.maxDevices })}
               </p>
             </div>
             <div className="shrink-0">{ctaFor(plan)}</div>
@@ -72,15 +77,18 @@ export async function PlanTable({ rows, locale }: { rows: Array<typeof plans.$in
                     ) : null}
                   </div>
                 </td>
-                <td className="px-4 py-3"><span className="tabular">{formatPrice(plan.priceCents, plan.currency)}</span></td>
+                <td className="px-4 py-3"><RegionalPrice prices={prices[plan.id] ?? {}} /></td>
                 <td className="px-4 py-3 text-end tabular">{plan.creditsPerPeriod.toLocaleString("en-US")}</td>
-                <td className="px-4 py-3 text-end tabular">{plan.allowedModels.length}</td>
+                <td className="px-4 py-3 text-end tabular">{(offered[plan.id] ?? 0)}</td>
                 <td className="px-4 py-3 text-end tabular">{plan.maxDevices}</td>
                 <td className="px-4 py-3 text-end">{ctaFor(plan)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="mt-4 text-[13px] text-fg-subtle">
+        <RegionPicker prices={prices[rows[0]!.id] ?? {}} />
       </div>
     </>
   );

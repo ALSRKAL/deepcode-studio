@@ -114,7 +114,17 @@
     "taxNote": "Prices are in Indian rupees. Taxes may apply at checkout.",
     "cancelNote": "Cancel anytime. Access continues until the end of the paid period.",
     "empty": "No public plans are available right now.",
-    "plan": "Plan"
+    "plan": "Plan",
+    "priceCountry": "Prices for",
+    "convertedNote": "Approximate price in your currency. Payment is currently in Indian rupees over UPI.",
+    "chargedInInr": "Charged as {price}",
+    "regions": {
+      "IN": "India (INR)",
+      "SA": "Saudi Arabia (SAR)",
+      "YE_SANAA": "Yemen – Sana'a (YER)",
+      "YE_ADEN": "Yemen – Aden (YER)",
+      "WORLD": "Rest of the world (USD)"
+    }
   },
   "download": {
     "title": "Download DeepCode Studio",
@@ -928,5 +938,20 @@
     "reportTitle": "Report a vulnerability",
     "reportBody": "Open a private security advisory on GitHub before disclosing publicly; we will acknowledge and work on a fix.",
     "privacy": "Read the privacy policy"
+  },
+  "priceRegions": {
+    "title": "Prices by country",
+    "intro": "Each plan has one price in rupees. Here it becomes each country's currency plus the markup you set. A country that is not shown sees the rupee price.",
+    "rate": "{currency} per US dollar",
+    "markup": "Markup %",
+    "auto": "Update the rate automatically",
+    "show": "Show to visitors",
+    "save": "Save",
+    "saved": "Saved",
+    "badRate": "The rate is outside the sensible range for this currency.",
+    "failed": "Not saved. Check the values.",
+    "refresh": "Update rates now",
+    "rateDate": "Rate date at the source: {date}",
+    "rateProblem": "The previous rate was kept because the last reading was not accepted:"
   }
 }

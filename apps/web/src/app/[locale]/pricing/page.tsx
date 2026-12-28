@@ -8,6 +8,8 @@ import { JsonLd } from "@/components/json-ld";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { PricingCards } from "@/components/pricing-cards";
+import { RegionPicker } from "@/components/regional-price";
+import { regionalPrices } from "@/lib/exchangeRates";
 import { Card, SectionTitle } from "@/components/ui/primitives";
 import { TrialOffer } from "@/components/trial-offer";
 
@@ -29,6 +31,8 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
     .from(plans)
     .where(and(eq(plans.isPublic, true)))
     .orderBy(plans.sortOrder);
+
+  const regionPrices = await regionalPrices(db().db, publicPlans);
 
   const productJsonLd = {
     "@context": "https://schema.org",
@@ -62,7 +66,7 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
           <PricingCards plans={publicPlans} locale={locale} />
         </div>
         <div className="mt-4 grid gap-1 text-[13px] text-fg-subtle">
-          <p>{t("taxNote")}</p>
+          <RegionPicker prices={regionPrices[publicPlans[0]?.id ?? ""] ?? {}} />
           <p>{t("cancelNote")}</p>
         </div>
         <Card className="mt-10 max-w-3xl p-6">

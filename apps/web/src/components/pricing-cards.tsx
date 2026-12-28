@@ -1,11 +1,16 @@
 import { getTranslations } from "next-intl/server";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { SignedInSwitch } from "@/components/signed-in";
 import { catalogModels, plans } from "@deepcode/db";
 import { Card, Badge, Num } from "@/components/ui/primitives";
 import { db } from "@/lib/db";
-import { formatPrice } from "@/lib/money";
+import { regionalPrices } from "@/lib/exchangeRates";
+import { countOfferedModels } from "@/lib/platformModels";
+import { RegionalPrice } from "@/components/regional-price";
 import { ButtonLink } from "@/components/ui/button";
+
+/** Names shown on a plan card before "+N more". */
+const MAX_NAMED_MODELS = 5;
 
 type CatalogRow = Pick<typeof catalogModels.$inferSelect, "id" | "displayName" | "description" | "sortOrder">;
 
@@ -48,8 +53,10 @@ export async function PricingCards({
             sortOrder: catalogModels.sortOrder,
           })
           .from(catalogModels)
-          .where(inArray(catalogModels.id, allModelIds))
+          .where(and(inArray(catalogModels.id, allModelIds), eq(catalogModels.status, "active")))
       : [];
+  const prices = await regionalPrices(db().db, rows);
+  const offered = await countOfferedModels(db().db, rows);
   const catalogById = new Map(catalogRows.map((m) => [m.id, m]));
   const proIndex = rows.findIndex((p) => p.tier === "pro");
   const featured = proIndex >= 0 ? proIndex : Math.floor((rows.length - 1) / 2) + (rows.length % 2 === 0 ? 1 : 0);
@@ -68,7 +75,7 @@ export async function PricingCards({
     <div className={`grid gap-4 sm:grid-cols-2 ${cols}`}>
       {rows.map((plan, i) => {
         const modelList = compact ? [] : modelNames(plan.allowedModels, catalogById);
-        const shown = modelList.slice(0, 3);
+        const shown = modelList.slice(0, MAX_NAMED_MODELS);
         const more = modelList.length - shown.length;
         const billing = `/${locale}/dashboard/billing`;
         const signUp = `/${locale}/sign-up`;
@@ -83,8 +90,8 @@ export async function PricingCards({
               <p className="font-semibold">{locale === "ar" ? plan.nameAr : plan.nameEn}</p>
               {i === featured ? <Badge tone="primary">{t("recommended")}</Badge> : null}
             </div>
-            <p className="flex items-baseline gap-1.5">
-              <Num className="text-scale-xl font-semibold">{formatPrice(plan.priceCents, plan.currency)}</Num>
+            <p className="flex flex-wrap items-baseline gap-1.5">
+              <RegionalPrice prices={prices[plan.id] ?? {}} className="text-scale-xl font-semibold" showCharge={plan.priceCents > 0} />
               <span className="text-[13px] text-fg-muted">{plan.interval === "year" ? t("perYear") : t("perMonth")}</span>
             </p>
             <p className="text-[13px] text-fg-muted">
@@ -94,7 +101,7 @@ export async function PricingCards({
               <li>{t("rpmCount", { count: plan.rpmLimit })}</li>
               <li>{t("concurrencyCount", { count: plan.maxConcurrentStreams })}</li>
               <li>{t("devicesCount", { count: plan.maxDevices })}</li>
-              <li>{t("modelsCount", { count: plan.allowedModels.length })}</li>
+              <li>{t("modelsCount", { count: (offered[plan.id] ?? 0) })}</li>
             </ul>
             {!compact ? (
               <div className="border-t border-border pt-3">
