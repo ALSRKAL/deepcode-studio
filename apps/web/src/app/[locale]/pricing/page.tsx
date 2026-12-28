@@ -2,7 +2,6 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { and, eq } from "drizzle-orm";
 import { plans } from "@deepcode/db";
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
 import { absoluteUrl, pageMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/json-ld";
 import { SiteHeader } from "@/components/site-header";
@@ -10,8 +9,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { PricingCards } from "@/components/pricing-cards";
 import { RegionPicker } from "@/components/regional-price";
 import { regionalPrices } from "@/lib/exchangeRates";
-import { Card, SectionTitle } from "@/components/ui/primitives";
-import { TrialOffer } from "@/components/trial-offer";
+import { SectionTitle } from "@/components/ui/primitives";
+import { FreeOffer } from "@/components/free-offer";
 
 export const dynamic = "force-dynamic";
 
@@ -59,9 +58,7 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
         <SectionTitle as="h1" sub={t("sub")}>
           {t("title")}
         </SectionTitle>
-        {env.TRIAL_ENABLED ? (
-          <TrialOffer />
-        ) : null}
+        <FreeOffer locale={locale} />
         <div className="mt-8">
           <PricingCards plans={publicPlans} locale={locale} />
         </div>
@@ -69,15 +66,22 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
           <RegionPicker prices={regionPrices[publicPlans[0]?.id ?? ""] ?? {}} />
           <p>{t("cancelNote")}</p>
         </div>
-        <Card className="mt-10 max-w-3xl p-6">
-          <p className="font-medium">{t("transparencyTitle")}</p>
-          <p className="mt-2 text-[14px] leading-7 text-fg-muted">{t("transparencyBody")}</p>
-          <p className="mt-3">
-            <a href={`/${locale}/docs#model-prices`} className="text-primary hover:underline underline-offset-2 text-[14px]">
+        <section className="mt-16 border-t border-border pt-10">
+          <h2 className="text-scale-lg font-semibold">{t("howTitle")}</h2>
+          <dl className="mt-6 grid gap-x-16 gap-y-8 md:grid-cols-3">
+            {(["credits", "runOut", "renew"] as const).map((key) => (
+              <div key={key}>
+                <dt className="text-[16px] font-semibold">{t(`how.${key}.title`)}</dt>
+                <dd className="mt-2 text-[15px] leading-7 text-fg-muted">{t(`how.${key}.body`)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-6">
+            <a href={`/${locale}/docs#models`} className="inline-flex min-h-11 items-center text-[14px] font-medium text-primary underline-offset-2 hover:underline">
               {t("perModelPrices")}
             </a>
           </p>
-        </Card>
+        </section>
       </main>
       <SiteFooter />
     </>

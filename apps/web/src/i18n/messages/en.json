@@ -59,12 +59,12 @@
   "faq": {
     "credit": "What counts as a credit?",
     "creditBody": "A credit equals the list price of the model you used: input and output tokens are converted to credits at each model's per-million price. Details live in the model price table.",
-    "limit": "What happens at the limit?",
-    "limitBody": "New requests stop and a renewal dialog appears inside the app. Nothing is auto-charged and an in-flight answer is never cut.",
+    "limit": "What happens when my credits run out?",
+    "limitBody": "Only the paid models stop. The free ones keep working until your plan ends. Nothing is charged automatically, and an answer that has started is not cut off.",
     "byok": "Can I use my own keys?",
     "byokBody": "Yes. A custom-providers section is available under Advanced settings and keeps working even while a subscription is inactive.",
     "data": "How is my data handled?",
-    "dataBody": "We never store request or response content; only token counts, for metering. App credentials are encrypted on your device.",
+    "dataBody": "We do not store your requests or the answers, only token counts for your balance. The company that provides the free models may use their conversations to improve its models, so do not send anything secret with them. App credentials are encrypted on your device.",
     "refund": "What is the refund policy?",
     "refundBody": "Cancel any time and access continues until the end of the paid period. Refund requests are reviewed case by case; the terms page has the full policy.",
     "os": "Which operating systems are supported?",
@@ -75,8 +75,8 @@
     "zcodeBody": "The app is built on ZCodium, an Apache-2.0 open-source fork, with a full DeepCode identity and Arabic interface."
   },
   "pricing": {
-    "title": "Simple plans, transparent metering",
-    "sub": "Pay for what you actually use: every plan gives you monthly credits, charged by model price and tokens, with no automatic charge when they run out.",
+    "title": "Clear plans, no surprises",
+    "sub": "Every plan gives you a monthly balance for the paid models, plus the free ones. Nothing is charged automatically when it runs out.",
     "monthly": "Monthly",
     "credits": "credits",
     "creditsPerPeriod": "credits per period",
@@ -89,12 +89,9 @@
     "choose": "Choose plan",
     "current": "Your current plan",
     "recommended": "Recommended",
-    "transparencyTitle": "How credits are calculated",
-    "transparencyBody": "Each model has a credit price per million tokens (see the table): fast models cost fewer credits, the strongest models more. When credits run out, requests stop and nothing is auto-charged.",
+    "transparencyBody": "Each paid model has a price in credits per million tokens, listed in the table. Free models use no credits. When your balance runs out only the paid models stop, and nothing is charged automatically.",
     "perModelPrices": "Model price table",
     "startFree": "Start free",
-    "trialOfferTitle": "Limited-time offer:",
-    "trialOfferBody": "every new account gets 24 hours free with 1.5M credits on <model>DeepCode Flow and the free DeepCode models</model>. No card needed, one trial per computer; after it ends the free DeepCode models stay, and DeepCode Flow needs a subscription.",
     "compareTitle": "Compare plans",
     "compareSub": "Every plan includes the desktop app, Arabic and English, and the same gateway.",
     "feature": "Feature",
@@ -124,7 +121,27 @@
       "YE_SANAA": "Yemen – Sana'a (YER)",
       "YE_ADEN": "Yemen – Aden (YER)",
       "WORLD": "Rest of the world (USD)"
-    }
+    },
+    "freeModel": "Free",
+    "creditsMonthly": "credits each month",
+    "howTitle": "How credits work",
+    "how": {
+      "credits": {
+        "title": "What uses credits?",
+        "body": "Only the paid models, by the number of tokens in each request. The free models use none."
+      },
+      "runOut": {
+        "title": "If credits run out?",
+        "body": "The paid models stop, and you keep working with the free ones until your plan ends."
+      },
+      "renew": {
+        "title": "Does a plan renew by itself?",
+        "body": "No. You pay once for each period, and we never take a payment automatically."
+      }
+    },
+    "freeTitle": "No subscription?",
+    "freeBody": "Every account can use {models} for free, with no card and no end date.",
+    "freeCta": "Create an account"
   },
   "download": {
     "title": "Download DeepCode Studio",
@@ -141,7 +158,7 @@
     "installWin": "Windows — paste in PowerShell",
     "installUnix": "macOS and Linux — paste in Terminal",
     "copy": "Copy",
-    "installNote": "Prefer a normal download? Use the buttons below; Windows may show a SmartScreen notice (More info → Run anyway) because the installer is not code-signed yet.",
+    "installNote": "Prefer a normal download? Use the buttons at the top; Windows may show a SmartScreen notice (More info → Run anyway) because the installer is not code-signed yet.",
     "recommended": "Recommended for your device",
     "chooseBuild": "Choose a build",
     "windows": "Windows",
@@ -208,7 +225,6 @@
     "twoFactorTrust": "Trust this device for 30 days",
     "twoFactorSubmit": "Verify and sign in",
     "twoFactorBack": "Back to sign in",
-    "trialNote": "Includes a free 24-hour trial — limited-time offer.",
     "resetTitle": "Choose a new password",
     "resetBody": "Enter a new password for your account.",
     "newPassword": "New password",
@@ -230,7 +246,8 @@
     "consentPrefix": "I agree to the",
     "terms": "Terms of Service",
     "and": "and",
-    "privacy": "Privacy Policy"
+    "privacy": "Privacy Policy",
+    "freeNote": "You start with the free models: no card, no end date."
   },
   "desktop": {
     "consentTitle": "Connect the app to your account",
@@ -262,11 +279,10 @@
     "todayUsage": "Today's usage",
     "last7": "Last 7 days",
     "lastRequests": "Recent requests",
-    "warn80": "You used 80% of your credits — consider renewing soon.",
-    "warn95": "Your credits are almost gone — renew now to avoid a stop.",
+    "warn80": "You have used 80% of your credits.",
+    "warn95": "Your credits are almost gone. After that only the free models work.",
     "expiringSoon": "Your subscription ends within 3 days or less.",
     "paymentFailed": "The last payment failed — update your payment method to restore access.",
-    "expired": "Your subscription expired — renew to restore access.",
     "noSubscription": "No active subscription. Pick a plan to get started.",
     "time": "Time",
     "model": "Model",
@@ -275,8 +291,6 @@
     "status": "Status",
     "duration": "Duration",
     "emptyRequests": "No requests yet. Your first request from the app will show up here.",
-    "trialEnding": "Your free trial ends soon. Choose a plan to keep working without interruption.",
-    "trialEnded": "Your free trial has ended. Choose a plan to continue.",
     "choosePlan": "View plans",
     "getStartedTitle": "Get started in three steps",
     "getStarted1": "Download DeepCode Studio for Windows, macOS or Linux.",
@@ -284,7 +298,12 @@
     "getStarted3": "Open a project folder and ask the agent for your first change.",
     "downloadApp": "Download the app",
     "noUsageYet": "No usage yet. Your requests from the app will appear here.",
-    "estimated": "estimated"
+    "estimated": "estimated",
+    "outOfCredits": "Your credits have run out, so the paid models have stopped. The free models keep working until your plan ends.",
+    "requestOk": "Done",
+    "requestStopped": "Stopped by you",
+    "requestFailed": "Failed",
+    "freePlanNote": "The free models use no credits and do not end. A paid plan adds the stronger models and monthly credits."
   },
   "usage": {
     "title": "Usage",
@@ -328,7 +347,8 @@
       "max_keys": "You reached your plan's key limit.",
       "not_found": "Key not found.",
       "invalid_request": "Invalid request."
-    }
+    },
+    "count": "{used} of {max} used"
   },
   "devices": {
     "title": "Devices",
@@ -380,7 +400,9 @@
     "saved": "Saved",
     "cancel": "Cancel",
     "twofaEnabledNotice": "Two-factor authentication is on. Keep the authenticator app on your phone.",
-    "twofaDisabledNotice": "Two-factor authentication is off."
+    "twofaDisabledNotice": "Two-factor authentication is off.",
+    "currentPassword": "Current password",
+    "newPassword": "New password (at least 10 characters)"
   },
   "admin": {
     "title": "Admin",
@@ -410,7 +432,7 @@
     "delta": "Delta (±)",
     "reason": "Reason (required)",
     "userModels": "Models for this account",
-    "userModelsHint": "A selected model shows for this account on top of its plan, and stays after the trial ends. Using it spends the account's credits.",
+    "userModelsHint": "A selected model shows for this account on top of its plan. Using it spends the account's credits.",
     "userModelsInPlan": "in their plan",
     "userModelsSave": "Save models",
     "userModelsSaved": "Saved",
@@ -472,7 +494,7 @@
     "quotaNoSubscription": "no active subscription",
     "quotaLowAlert": "Pool capacity is low ({pct}% left). Add a key or raise the Synthetic plan.",
     "deleteUser": "Delete account",
-    "deleteUserHelp": "Removes the user, their keys, devices and subscription. Usage history is kept anonymised. They can sign up again with the same email and get a new free trial. This cannot be undone.",
+    "deleteUserHelp": "Removes the user, their keys, devices and subscription. Usage history is kept anonymised. They can sign up again with the same email and start on the Free plan. This cannot be undone.",
     "deleteUserConfirm": "Type the account email to confirm",
     "deleteUserButton": "Delete account permanently",
     "deleting": "Deleting…",
@@ -801,79 +823,67 @@
     "providerAdvanced": "Provider addresses (advanced)"
   },
   "home": {
-    "eyebrow": "AI coding IDE · Windows · macOS · Linux",
     "heroTitle": "A coding agent that speaks Arabic.",
-    "heroSub": "DeepCode Studio reads your repository, plans the change, writes reviewable diffs and runs your tests — in Arabic or English.",
-    "ctaTrial": "Start free — 24 hours",
+    "heroSub": "Say what you want in your own words. DeepCode Studio reads your project, asks before it changes anything, then tries the result and shows you.",
     "ctaDownload": "Download the app",
-    "heroNote": "Windows, macOS and Linux. No card needed for the 24-hour trial.",
-    "stripLabel": "Runs the strongest open models",
-    "featuresEyebrow": "The workspace",
-    "featuresTitle": "Everything a coding agent needs, in one window.",
-    "f1Title": "An agent that finishes the job",
-    "f1Body": "It reads the code, writes a plan, edits several files and runs your tests in a real terminal. Every change waits as a diff for your approval.",
-    "f2Title": "Arabic first, code untouched",
-    "f2Body": "The interface is fully right-to-left; code, paths and commands always stay left-to-right and readable.",
-    "f3Title": "The right model for each task",
-    "f3Body": "Pick a fast model for edits or a strong one for architecture. You always see the real model behind each name.",
-    "f4Title": "Your desk, from your phone",
-    "f4Body": "Scan a QR code to follow and steer your tasks from your phone, on any network.",
-    "f5Title": "Skills and MCP, ready",
-    "f5Body": "Design, React, testing and document skills ship built in; connect any MCP server in a few lines.",
-    "f6Title": "Usage you can read",
-    "f6Body": "Credits used and remaining, live in the app and on your dashboard. Nothing is charged automatically.",
-    "stepsEyebrow": "Get started",
-    "stepsTitle": "From download to your first change in minutes.",
-    "s1Title": "Download",
-    "s1Body": "Install DeepCode Studio for Windows, macOS or Linux.",
-    "s2Title": "Sign in",
-    "s2Body": "Create an account; your 24-hour free trial starts at once.",
-    "s3Title": "Ask",
-    "s3Body": "Open a project folder and describe the change you want.",
-    "modelsEyebrow": "Models",
-    "modelsTitle": "Real models, shown by name.",
-    "modelsSub": "Every model tells you what it runs and how much context it holds.",
-    "colModel": "DeepCode model",
-    "colRuns": "Runs",
+    "heroNote": "Windows, macOS and Linux. The free models need no card and have no end date.",
+    "modelsTitle": "DeepCode models",
+    "modelsSub": "The free models are in every plan and use none of your credits. Each plan also has a model of its own.",
+    "colModel": "Model",
     "colContext": "Context",
-    "colPlan": "From plan",
-    "tokens": "tokens",
-    "trialIncluded": "Free trial",
-    "pricingEyebrow": "Pricing",
+    "colPlan": "Plan",
     "pricingTitle": "Plans that fit how you build.",
-    "faqEyebrow": "Questions",
-    "finalTitle": "Your next change is one request away.",
-    "finalSub": "Try every feature free for 24 hours, then pick the plan that fits.",
-    "windowTitle": "DeepCode Studio — my-shop",
-    "winPrompt": "Add email validation to the sign-up form and cover it with tests.",
-    "winPlan": "Plan · 3 steps",
-    "winStep1": "Read src/forms/signup.tsx",
-    "winStep2": "Add isEmail() and show an inline error",
-    "winStep3": "Run the tests",
-    "winTests": "Tests passed 12/12",
-    "winApprove": "Apply changes",
-    "winTasks": "Tasks",
-    "winTask1": "Email validation",
-    "winTask2": "Fix checkout total",
-    "winTask3": "Arabic invoice PDF",
-    "winAsk": "Ask DeepCode anything…",
-    "phoneConnected": "Connected to your desktop",
-    "usageLabel": "Credits this month",
-    "proofTitle": "One request. A reviewed change.",
-    "proofBody": "The agent reads the code, writes the diff, runs the tests and leaves every change for your approval.",
-    "proof1Title": "Reads your repo",
-    "proof1Body": "It opens the project, follows the code and plans before editing.",
-    "proof2Title": "Writes reviewable diffs",
-    "proof2Body": "Every file change arrives as a diff you can inspect, edit or reject.",
-    "proof3Title": "Runs your tests",
-    "proof3Body": "It runs the real terminal and shows the result before you apply anything.",
-    "modelsAll": "See all models",
-    "pricingSub": "Monthly credits, model choice and no automatic charge.",
+    "modelsAll": "Details and prices",
+    "pricingSub": "A clear monthly balance, paid once, with no automatic renewal.",
     "downloadTitle": "Get the app",
     "downloadSub": "Windows, macOS and Linux. Sign in inside the app.",
-    "downloadNote": "The installer is not code-signed yet; your OS may ask for confirmation.",
     "faqSub": "What people ask before downloading.",
-    "faqTitle": "Questions before you start"
+    "faqTitle": "Questions before you start",
+    "heroRequestLabel": "The request",
+    "heroRequest": "The Add to cart button does not change the count. Fix it and try it in the browser.",
+    "heroResult": "It opened the page and pressed the button: the count went from 0 to 1.",
+    "storyTitle": "From your request to a result you can see.",
+    "storySub": "These are pictures of the app itself, on a small demo project.",
+    "shotApp": "The app window: the request and the answer in the middle, the shop page open in the browser beside it with one item in the cart.",
+    "story": {
+      "ask": {
+        "title": "It asks first",
+        "body": "It reads the files, explains what it found, and shows the edit before writing it. Allow it, refuse it, or tell it what to do instead.",
+        "alt": "The app asks permission to edit cart.js: allow, always allow in this project, full access or deny."
+      },
+      "change": {
+        "title": "You see every line that changed",
+        "body": "What was removed and what was added, line by line. If you do not like it, Undo puts the file back as it was.",
+        "alt": "cart.js compared: the concat line removed, the push line added."
+      },
+      "tried": {
+        "title": "It tries before it says done",
+        "body": "It opens your page in a browser inside the app, clicks and types like a visitor would, then gives you a picture of the result.",
+        "alt": "The shop page after the test, with one item in the cart."
+      }
+    },
+    "moreTitle": "And what you need every day.",
+    "more": {
+      "arabic": {
+        "title": "Arabic first, code untouched",
+        "body": "The interface is fully right-to-left, while code, paths and commands stay left-to-right as you wrote them."
+      },
+      "phone": {
+        "title": "Follow your work from your phone",
+        "body": "Scan a QR code from the app, then follow tasks and send new requests while you are away from your computer."
+      },
+      "skills": {
+        "title": "Ready skills, and your own tools",
+        "body": "Skills for design, React, testing and documents come with the app, and you can connect any MCP server."
+      },
+      "usage": {
+        "title": "Credits you can see, no surprises",
+        "body": "Used and remaining credits show in the app and in your account. If they run out, the free models keep working until your plan ends, and nothing is charged by itself."
+      }
+    },
+    "everyPlan": "Every plan",
+    "free": "Free",
+    "ctaStart": "Create a free account"
   },
   "meta": {
     "home": {
@@ -882,11 +892,11 @@
     },
     "pricing": {
       "title": "Plans and credits",
-      "description": "Monthly plans with clear credits, model choice and no automatic charges. Start free for 24 hours."
+      "description": "Monthly plans with clear credits, model choice and no automatic charges. The free models come with every account."
     },
     "download": {
       "title": "Download DeepCode Studio",
-      "description": "Download the desktop app for Windows, macOS or Linux. Sign in inside the app and start with a 24-hour trial."
+      "description": "Download the desktop app for Windows, macOS or Linux. Sign in inside the app and start with the free models."
     },
     "docs": {
       "title": "Documentation",
@@ -924,13 +934,13 @@
     "authTitle": "Authentication",
     "authBody": "Send the header Authorization: Bearer followed by your key. A key carries your plan's models and credits.",
     "modelsTitle": "Models and credits",
-    "modelsBody": "Every model has a per-million-token credit price. The plan sets the models and monthly credits.",
+    "modelsBody": "Each model's price in credits per million tokens. Your plan decides which models you have and your monthly balance.",
     "mcpTitle": "MCP and skills",
     "mcpBody": "Skills add capabilities; MCP servers connect external tools over stdio or SSE.",
     "billingTitle": "Billing",
-    "billingBody": "Plans are prepaid. Credits reset each period; requests stop at the limit and nothing is auto-charged.",
+    "billingBody": "Plans are prepaid and nothing is charged automatically. When credits run out the paid models stop and the free ones work until the plan ends.",
     "troubleshootingTitle": "Troubleshooting",
-    "troubleshootingBody": "401: missing or invalid key. 403: model not in your plan. 429: rate limit or no credits.",
+    "troubleshootingBody": "401: missing or invalid key. 402: no credits left for this model; the free ones still work. 403: the model is not in your plan. 429: too many requests this minute; wait a little.",
     "securityTitle": "Security",
     "securityBody": "Read how we protect accounts and data, or report a vulnerability.",
     "apiTitle": "Gateway API",
@@ -938,7 +948,8 @@
     "modelsTableTitle": "Model credit prices",
     "context": "Context",
     "downloadApp": "Download the app",
-    "openKeys": "Open API keys"
+    "openKeys": "Open API keys",
+    "freeRow": "Free, uses no credits"
   },
   "changelog": {
     "title": "Changelog",
@@ -1140,7 +1151,8 @@
     "unpublished": "Hidden",
     "archived": "Archived",
     "hidden": "Hidden",
-    "retired": "Retired"
+    "retired": "Retired",
+    "revoked": "Revoked"
   },
   "adminUsers": {
     "title": "Users",
@@ -1151,7 +1163,6 @@
     "filter": {
       "all": "All",
       "paying": "Paying",
-      "trial": "Trial",
       "free": "Free",
       "suspended": "Suspended"
     },

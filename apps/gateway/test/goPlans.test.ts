@@ -12,7 +12,6 @@ import {
   PUBLIC_MODELS,
   PUBLIC_PLAN_RPM,
   publicModelsFor,
-  TRIAL_PLAN,
 } from "@deepcode/db";
 
 /**
@@ -21,10 +20,9 @@ import {
  * The owner keeps Synthetic and the full Go list on a private plan.
  */
 describe("public plan distribution", () => {
-  it("the trial and paid plans get their DeepSeek name then the free slots, Free only the slots; never Synthetic or upstream names", () => {
+  it("paid plans get their DeepSeek name then the free slots, Free only the slots; never Synthetic or upstream names", () => {
     const slots = ["swift", "spark", "nova", "pulse", "comet", "orbit", "lumen", "echo"].map((name) => `deepcode-${name}`);
     expect(publicModelsFor("free")).toEqual(slots);
-    expect([...TRIAL_PLAN.allowedModels]).toEqual(["deepcode-flow", ...slots]);
     expect(GO_PLAN_LAYOUT["starter-monthly"]!.allowedModels).toEqual(["deepcode-plus", ...slots]);
     expect(GO_PLAN_LAYOUT["pro-monthly"]!.allowedModels).toEqual(["deepcode-max", ...slots]);
     expect(GO_PLAN_LAYOUT["team-monthly"]!.allowedModels).toEqual(["deepcode-ultra", ...slots]);

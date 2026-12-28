@@ -1,18 +1,16 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   desktopAuthCodes,
   devices,
-  plans,
-  subscriptions,
-  trialClaims,
+  latestSubscription,
   users,
   virtualApiKeys,
+  usableNow,
   type Database,
 } from "@deepcode/db";
 import { generateVirtualKey, hashVirtualKey, virtualKeyDisplayParts } from "@deepcode/shared/node/keys";
 import { env } from "./env";
-import { audit } from "./audit";
 
 /**
  * Desktop deep-link authentication, server side (docs/plan/03 §4.1, doc 00 §4.1).
@@ -104,43 +102,8 @@ export async function exchangeDesktopCode(
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`device:${user.id}`}, 0))`);
 
     // Device limit from the live plan (docs/plan/03 §4.1 step 4).
-    let [sub] = await tx
-      .select({ s: subscriptions, p: plans })
-      .from(subscriptions)
-      .innerJoin(plans, eq(plans.id, subscriptions.planId))
-      .where(
-        and(
-          eq(subscriptions.userId, user.id),
-          inArray(subscriptions.status, ["trialing", "active", "past_due"]),
-        ),
-      )
-      .orderBy(sql`(${subscriptions.status} in ('trialing','active','past_due')) desc`, sql`${subscriptions.createdAt} desc`)
-      .limit(1);
-
-    // One free trial per computer (2026-12-02): people opened new accounts on the same
-    // machine to restart the trial. The first account whose trial reaches a computer
-    // claims its fingerprint; a later account's trial ends there and the gateway moves
-    // it to the Free plan. Apps older than v0.1.24 send no fingerprint; the gateway does
-    // not let a trial run from such a device (see the gateway's auth).
-    const fingerprint = input.device.fingerprint;
-    if (sub && sub.s.status === "trialing" && fingerprint) {
-      await tx.insert(trialClaims).values({ fingerprint, userId: user.id }).onConflictDoNothing();
-      const [claim] = await tx.select().from(trialClaims).where(eq(trialClaims.fingerprint, fingerprint));
-      if (claim && claim.userId !== user.id) {
-        await tx
-          .update(subscriptions)
-          .set({ status: "expired", expiresAt: new Date(), updatedAt: new Date() })
-          .where(eq(subscriptions.id, sub.s.id));
-        await audit(tx as unknown as Database, {
-          actorId: user.id,
-          action: "trial.denied_same_computer",
-          targetType: "subscription",
-          targetId: sub.s.id,
-          metadata: { claimedByOtherAccount: claim.userId !== null, accountDeleted: claim.userId === null },
-        });
-        sub = undefined;
-      }
-    }
+    const latest = await latestSubscription(tx as unknown as Database, user.id);
+    const sub = latest && usableNow(latest, Date.now()) ? latest : undefined;
 
     const maxDevices = sub?.p.maxDevices ?? 1;
     const countRows = await tx

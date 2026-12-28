@@ -77,7 +77,7 @@ export async function endingSoon(db: Database, now = new Date()) {
     .limit(8);
 }
 
-export const USER_FILTERS = ["all", "paying", "trial", "free", "suspended"] as const;
+export const USER_FILTERS = ["all", "paying", "free", "suspended"] as const;
 export type UserFilter = (typeof USER_FILTERS)[number];
 
 /** Users with the plan that counts today: one that ended leaves them on Free. */
@@ -111,7 +111,6 @@ export async function listUsers(db: Database, input: { q: string; filter: UserFi
       and(
         q ? sql`(position(${q} in lower(${users.email})) > 0 or position(${q} in lower(coalesce(${users.name}, ''))) > 0 or ${users.id}::text = ${q})` : undefined,
         input.filter === "paying" ? gt(plans.priceCents, 0) : undefined,
-        input.filter === "trial" ? eq(plans.id, "trial") : undefined,
         input.filter === "free" ? sql`(${plans.id} is null or ${plans.id} = 'free')` : undefined,
         input.filter === "suspended" ? eq(users.status, "suspended") : undefined,
       ),

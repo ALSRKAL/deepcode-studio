@@ -21,7 +21,6 @@ import {
   GO_MODEL_PRICES,
   OPENCODE_GO_PROVIDER,
   PLACEHOLDER_PLANS,
-  TRIAL_PLAN,
   goWeightedCredits,
 } from "../catalog.js";
 import {
@@ -172,16 +171,6 @@ try {
         updatedAt: new Date(),
       },
     });
-
-  await db
-    .update(plans)
-    .set({
-      // Trial keeps the two free models plus the limited-time HungerG Free.
-      allowedModels: [...TRIAL_PLAN.allowedModels],
-      creditsPerPeriod: GO_FREE_PLAN_CREDITS,
-      updatedAt: new Date(),
-    })
-    .where(eq(plans.id, "trial"));
 
   // Keys: OPENCODE_GO_API_KEYS for deployment, SEED_POOL_KEYS for a dev seed.
   const raw = process.env.OPENCODE_GO_API_KEYS ?? process.env.SEED_POOL_KEYS ?? "";

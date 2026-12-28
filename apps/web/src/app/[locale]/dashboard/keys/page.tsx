@@ -1,9 +1,10 @@
+import { StatusBadge } from "@/components/admin-status";
 import { and, eq, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { virtualApiKeys } from "@deepcode/db";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/guards";
-import { Card, Badge, Num } from "@/components/ui/primitives";
+import { Card, Num } from "@/components/ui/primitives";
 import { CreateKeyForm, RotateKeyButton, RevokeKeyButton } from "@/components/keys-client";
 import { LtrIsland } from "@/components/ltr-island";
 import { liveSubscription } from "@/lib/apiKeys";
@@ -24,14 +25,14 @@ export default async function KeysPage({ params }: { params: Promise<{ locale: s
   const maxKeys = live?.plan.maxKeys ?? 3;
 
   const gatewayUrl = (process.env.NEXT_PUBLIC_GATEWAY_URL ?? process.env.GATEWAY_URL ?? "http://127.0.0.1:8790").replace(/\/$/, "");
-  const snippet = `curl ${gatewayUrl}/v1/chat/completions \\\n  -H "Authorization: Bearer sk-dc-…" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"deepcode-default","messages":[{"role":"user","content":"hello"}]}'`;
+  const snippet = `curl ${gatewayUrl}/v1/chat/completions \\\n  -H "Authorization: Bearer sk-dc-…" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"deepcode-swift","messages":[{"role":"user","content":"hello"}]}'`;
 
   return (
     <div className="grid grid-cols-1 gap-6">
       <h1 className="text-scale-lg font-semibold">{t("title")}</h1>
       <Card className="p-6">
         <p className="mb-3 text-fg-subtle text-[13px]">
-          {active.length} / {maxKeys}
+          {t("count", { used: active.length, max: maxKeys })}
         </p>
         <CreateKeyForm disabled={active.length >= maxKeys} />
       </Card>
@@ -73,7 +74,7 @@ export default async function KeysPage({ params }: { params: Promise<{ locale: s
                   <Num>{k.lastUsedAt ? k.lastUsedAt.toISOString().slice(0, 10) : t("never")}</Num>
                 </td>
                 <td className="px-4 py-2">
-                  <Badge tone={k.status === "active" ? "success" : "neutral"}>{k.status}</Badge>
+                  <StatusBadge status={k.status} />
                 </td>
                 <td className="px-4 py-2">
                   {k.status === "active" ? (

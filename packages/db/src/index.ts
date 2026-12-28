@@ -6,6 +6,7 @@ import * as usage from "./schema/usage.js";
 export * from "./schema/core.js";
 export * from "./schema/usage.js";
 export * from "./catalog.js";
+export * from "./freePlan.js";
 export { runMigrations, migrationsFolder } from "./migrate.js";
 
 export const schema = { ...core, ...usage };

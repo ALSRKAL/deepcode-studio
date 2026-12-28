@@ -127,6 +127,13 @@
       "when": 1798439322109,
       "tag": "0017_automations",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798443000000,
+      "tag": "0018_no_trial",
+      "breakpoints": true
     }
   ]
 }

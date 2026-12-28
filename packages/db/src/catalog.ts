@@ -220,8 +220,9 @@ export const PUBLIC_BRANDED_MODELS: readonly PublicBrandedModel[] = [
     contextWindow: 1_000_000,
     sortOrder: 1,
     badge: "recommended",
-    // Not on the Free plan: DeepSeek is for the 24-hour trial and subscribers (2026-12-22).
-    plans: ["trial"],
+    // In no plan since the 24-hour trial ended (2026-12-28): the owner opens it for one
+    // account from the admin page, or puts it in a plan there.
+    plans: [],
   },
   {
     id: "deepcode-plus",
@@ -292,12 +293,12 @@ export const BRANDED_BY_UPSTREAM: Readonly<Record<string, readonly string[]>> = 
   {},
 );
 /** Requests per minute per public plan (owner decision 2026-12-02). */
-export const PUBLIC_PLAN_RPM = { free: 25, trial: 25, "starter-monthly": 45, "pro-monthly": 80, "team-monthly": 150 } as const;
+export const PUBLIC_PLAN_RPM = { free: 25, "starter-monthly": 45, "pro-monthly": 80, "team-monthly": 150 } as const;
 /**
  * Parallel streams per public plan. Free was 1, so a sub-agent or a reconnect that
  * arrived before the dropped stream freed its slot got a 429 and stopped the agent.
  */
-export const PUBLIC_PLAN_STREAMS = { free: 2, trial: 2, "starter-monthly": 3, "pro-monthly": 4, "team-monthly": 8 } as const;
+export const PUBLIC_PLAN_STREAMS = { free: 2, "starter-monthly": 3, "pro-monthly": 4, "team-monthly": 8 } as const;
 
 /**
  * Go-only plan distribution (owner decision 2026-11-23). Every public plan runs
@@ -577,11 +578,6 @@ export interface PlanLayout {
   allowedModels: string[];
 }
 
-// Trial runs on the same Go free models as the free tier (owner decision 2026-11-23),
-// so trial usage never draws down Synthetic's weekly credit.
-// The 24-hour trial keeps the two free plan models plus the limited-time HungerG
-// Free reasoning model (owner decision 2026-11-24).
-const TRIAL_MODELS = publicModelsFor("trial");
 // Synthetic layouts are kept for the owner's private plan/reference only; public
 // plans are Go-only (GO_PLAN_LAYOUT above).
 const STARTER_MODELS = [
@@ -604,31 +600,6 @@ export const SYNTHETIC_PLAN_LAYOUT: Record<string, PlanLayout> = {
 export const SYNTHETIC_PLAN_MODELS: Record<string, string[]> = Object.fromEntries(
   Object.entries(SYNTHETIC_PLAN_LAYOUT).map(([id, p]) => [id, p.allowedModels]),
 );
-
-/**
- * Free trial: every new account gets 24 hours of DeepCode Flow and the free models.
- * After it the account continues on the Free plan with the free models only (owner
- * decision 2026-12-22). 1.5M credits covers roughly 200 typical Hy4 requests; Hy4 Flash Free itself
- * costs nothing upstream, so the trial has no fixed cost.
- */
-export const TRIAL_HOURS = 24;
-export const TRIAL_PLAN = {
-  id: "trial",
-  tier: "free" as const,
-  nameEn: "Free trial",
-  nameAr: "تجربة مجانية",
-  priceCents: 0,
-  currency: "INR",
-  creditsPerPeriod: 1_500_000,
-  rpmLimit: PUBLIC_PLAN_RPM.trial,
-  maxConcurrentStreams: PUBLIC_PLAN_STREAMS.trial,
-  maxKeys: 1,
-  maxDevices: 1,
-  maxOutputTokens: 32_768,
-  allowedModels: TRIAL_MODELS,
-  isPublic: false,
-  sortOrder: 0,
-};
 
 /** Branded models hidden because the current Synthetic plan cannot serve them. */
 export const SYNTHETIC_UNAVAILABLE_MODELS: Record<string, string> = {

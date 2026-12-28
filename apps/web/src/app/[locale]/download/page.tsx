@@ -157,8 +157,8 @@ export default async function DownloadPage({ params }: { params: Promise<{ local
         <div className="mt-4 grid gap-2 text-[13px] text-fg-muted">
           <p><span className="font-medium text-fg">{t("verifyChecksum")}:</span> {t("verifyBody")}</p>
           {latestVersion ? (
-            <p className="tabular font-mono" dir="ltr">
-              {t("latest")}: v{latestVersion} · {t("channelStable")}
+            <p>
+              {t("latest")}: <bdi dir="ltr" className="tabular">v{latestVersion}</bdi> · {t("channelStable")}
             </p>
           ) : null}
         </div>

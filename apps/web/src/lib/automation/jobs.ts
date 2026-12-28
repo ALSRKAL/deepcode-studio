@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { automations, plans, subscriptions, users, type Database } from "@deepcode/db";
 import { listAttention } from "../attention";
 import { expireStale } from "../billing/upi";

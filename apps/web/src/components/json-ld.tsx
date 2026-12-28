@@ -9,6 +9,7 @@ export async function JsonLd({ data }: { data: Record<string, unknown> | Array<R
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <script
+      suppressHydrationWarning
       type="application/ld+json"
       nonce={nonce}
       dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}

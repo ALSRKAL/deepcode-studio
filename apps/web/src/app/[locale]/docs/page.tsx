@@ -1,5 +1,5 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { catalogModels, modelPrices, plans } from "@deepcode/db";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
@@ -41,15 +41,17 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
   const common = await getTranslations("common");
   const footer = await getTranslations("footer");
   const gatewayBase = (process.env.NEXT_PUBLIC_GATEWAY_URL ?? siteUrl()).replace(/\/$/, "");
-  const publicPlans = await db().db.select().from(plans).where(eq(plans.isPublic, true));
+  const publicPlans = await db().db.select().from(plans).where(eq(plans.isPublic, true)).orderBy(plans.sortOrder);
   const publicModelIds = [...new Set(publicPlans.flatMap((plan) => plan.allowedModels))];
   const models = publicModelIds.length
     ? await db()
         .db.select()
         .from(catalogModels)
-        .where(inArray(catalogModels.id, publicModelIds))
+        .where(and(inArray(catalogModels.id, publicModelIds), eq(catalogModels.status, "active")))
         .orderBy(catalogModels.sortOrder)
     : [];
+  // Names of the same rank follow the order of the plans that have them.
+  models.sort((a, b) => a.sortOrder - b.sortOrder || publicModelIds.indexOf(a.id) - publicModelIds.indexOf(b.id));
   const priceRows = publicModelIds.length
     ? await db()
         .db.select()
@@ -153,70 +155,45 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
             <section id="models" className="min-w-0 scroll-mt-24">
               <h2 className="text-scale-md font-semibold">{t("modelsTitle")}</h2>
               <p className="mt-2 text-[15px] leading-7 text-fg-muted">{t("modelsBody")}</p>
-              <div role="region" tabIndex={0} aria-label={t("modelsTitle")} className="mt-4 max-h-[520px] overflow-auto rounded-lg border border-border">
-                <table className="w-full min-w-[560px] text-[14px]">
-                  <thead className="sticky top-0 bg-surface">
+              <div id="model-prices" role="region" tabIndex={0} aria-label={t("modelsTitle")} className="mt-4 scroll-mt-24 overflow-x-auto rounded-lg border border-border bg-surface">
+                <table className="w-full min-w-[620px] text-[14px]">
+                  <thead>
                     <tr className="border-b border-border text-[13px] text-fg-subtle">
                       <th scope="col" className="px-4 py-3 text-start font-medium">{p("model")}</th>
                       <th scope="col" className="px-4 py-3 text-end font-medium">{t("context")}</th>
-                      <th scope="col" className="px-4 py-3 text-end font-medium">{p("perMillion")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {models.map((model) => {
-                      const price = latestPrices.get(model.id);
-                      return (
-                        <tr key={model.id} className="border-b border-border last:border-0">
-                          <td className="px-4 py-3">
-                            <bdi dir="ltr" className="font-medium">{model.displayName}</bdi>
-                          </td>
-                          <td className="px-4 py-3 text-end tabular">
-                            {model.contextWindow ? <bdi dir="ltr">{model.contextWindow.toLocaleString("en-US")}</bdi> : "—"}
-                          </td>
-                          <td className="px-4 py-3 text-end text-[13px] text-fg-muted">
-                            {price ? (
-                              <bdi dir="ltr">
-                                {Number(price.inputPerMTok).toLocaleString("en-US")} / {Number(price.outputPerMTok).toLocaleString("en-US")}
-                              </bdi>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-2 text-[12px] text-fg-subtle">{p("transparencyBody")}</p>
-            </section>
-
-            <section id="model-prices" className="min-w-0 scroll-mt-24">
-              <h2 className="text-scale-md font-semibold">{t("modelsTableTitle")}</h2>
-              <p className="mt-2 text-[15px] leading-7 text-fg-muted">{p("modelPricesSub")}</p>
-              <div role="region" tabIndex={0} aria-label={t("modelsTableTitle")} className="mt-4 overflow-x-auto rounded-lg border border-border">
-                <table className="w-full min-w-[560px] text-[14px]">
-                  <thead>
-                    <tr className="border-b border-border bg-surface text-[13px] text-fg-subtle">
-                      <th scope="col" className="px-4 py-3 text-start font-medium">{p("model")}</th>
                       <th scope="col" className="px-4 py-3 text-end font-medium">{p("input")}</th>
                       <th scope="col" className="px-4 py-3 text-end font-medium">{p("cached")}</th>
                       <th scope="col" className="px-4 py-3 text-end font-medium">{p("output")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {[...latestPrices.values()].map((price) => (
-                      <tr key={price.model} className="border-b border-border last:border-0">
-                        <td className="px-4 py-3"><bdi dir="ltr">{price.model}</bdi></td>
-                        <td className="px-4 py-3 text-end tabular"><Num>{Number(price.inputPerMTok).toLocaleString("en-US")}</Num></td>
-                        <td className="px-4 py-3 text-end tabular"><Num>{Number(price.cachedInputPerMTok).toLocaleString("en-US")}</Num></td>
-                        <td className="px-4 py-3 text-end tabular"><Num>{Number(price.outputPerMTok).toLocaleString("en-US")}</Num></td>
-                      </tr>
-                    ))}
+                    {models.map((model) => {
+                      const price = latestPrices.get(model.id);
+                      const free = !price || Number(price.outputPerMTok) === 0;
+                      const cell = (value: string | number | null | undefined) => (value !== null && value !== undefined ? <Num>{Number(value).toLocaleString("en-US")}</Num> : "—");
+                      return (
+                        <tr key={model.id} className="border-b border-border last:border-0">
+                          <th scope="row" className="px-4 py-3 text-start font-medium">
+                            <bdi dir="ltr">{model.displayName}</bdi>
+                            <LtrIsland className="mt-0.5 block w-max font-mono text-[12px] font-normal text-fg-subtle">{model.id}</LtrIsland>
+                          </th>
+                          <td className="px-4 py-3 text-end">{cell(model.contextWindow)}</td>
+                          {free ? (
+                            <td colSpan={3} className="px-4 py-3 text-end text-success">{t("freeRow")}</td>
+                          ) : (
+                            <>
+                              <td className="px-4 py-3 text-end">{cell(price.inputPerMTok)}</td>
+                              <td className="px-4 py-3 text-end">{cell(price.cachedInputPerMTok)}</td>
+                              <td className="px-4 py-3 text-end">{cell(price.outputPerMTok)}</td>
+                            </>
+                          )}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-[12px] text-fg-subtle">{p("perMillion")}</p>
+              <p className="mt-3 text-[13px] leading-6 text-fg-subtle">{p("transparencyBody")}</p>
             </section>
 
             <section id="mcp" className="min-w-0 scroll-mt-24">

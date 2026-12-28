@@ -38,7 +38,7 @@ export default async function SettingsPage({
         </p>
       ) : null}
 
-      <Card className="p-6">
+      <Card className="max-w-2xl p-6">
         <SettingsClient
           initialName={user.name ?? ""}
           locale={user.locale === "ar" ? "ar" : "en"}

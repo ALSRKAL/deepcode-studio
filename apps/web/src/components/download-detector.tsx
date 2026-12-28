@@ -43,29 +43,30 @@ export function DownloadDetector({ builds }: { builds: Build[] }) {
         <p className="rounded-sm border border-border bg-surface-2 px-4 py-3 text-[13px] leading-6 text-fg-muted">{t("mobileNote")}</p>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
-        {wanted.map((option) => {
+        {[...wanted].sort((a, b) => Number(isRecommended(os, b.platform, b.arch)) - Number(isRecommended(os, a.platform, a.arch))).map((option) => {
           const recommended = isRecommended(os, option.platform, option.arch);
           return (
             <a
               key={option.key}
               href={option.build.url}
               className={`flex min-h-16 items-center justify-between gap-4 rounded-lg border px-5 py-4 transition-colors ${
-                recommended ? "border-primary bg-primary/5" : "border-border bg-surface hover:bg-surface-2"
+                recommended ? "border-ink bg-ink text-ink-fg hover:bg-ink-2" : "border-border bg-surface text-fg hover:bg-surface-2"
               }`}
             >
               <span>
-                <span className="flex flex-wrap items-center gap-2 text-[15px] font-medium text-fg">
+                <span className="flex flex-wrap items-center gap-2 text-[16px] font-medium">
                   {option.label}
-                  <span className="text-[13px] font-normal text-fg-subtle">{option.detail}</span>
+                  <span className={`text-[13px] font-normal ${recommended ? "text-ink-muted" : "text-fg-subtle"}`}>{option.detail}</span>
                   {recommended ? (
-                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary-hover">{t("recommended")}</span>
+                    <span className="rounded-sm bg-accent-glow px-2 py-0.5 text-[12px] font-medium text-ink">{t("recommended")}</span>
                   ) : null}
                 </span>
-                <span className="mt-1 block text-[12px] text-fg-subtle tabular" dir="ltr">
-                  v{option.build.version} · {sizeLabel(option.build.sizeBytes)}
+                <span className={`mt-1 block text-[13px] tabular ${recommended ? "text-ink-muted" : "text-fg-subtle"}`}>
+                  <bdi dir="ltr">
+                  v{option.build.version} · {sizeLabel(option.build.sizeBytes)}</bdi>
                 </span>
               </span>
-              <span aria-hidden="true" className="text-fg-muted">↓</span>
+              <span aria-hidden="true" className={recommended ? "text-accent-glow" : "text-fg-muted"}>↓</span>
             </a>
           );
         })}

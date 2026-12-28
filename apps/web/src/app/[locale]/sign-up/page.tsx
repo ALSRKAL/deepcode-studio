@@ -4,7 +4,6 @@ import { GoogleSignIn, SignUpForm } from "@/components/auth-forms";
 import { googleSignInEnabled } from "@/lib/oauth";
 import { AuthShell } from "@/components/auth-shell";
 import { noindexMetadata } from "@/lib/seo";
-import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +20,7 @@ export default async function SignUpPage({ params }: { params: Promise<{ locale:
   return (
     <AuthShell locale={locale}>
       <h1 className="text-scale-lg font-semibold text-center">{t("signUpTitle")}</h1>
-      {env.TRIAL_ENABLED ? <p className="-mt-3 text-center text-[14px] text-fg-muted">{t("trialNote")}</p> : null}
+      <p className="-mt-3 text-center text-[14px] text-fg-muted">{t("freeNote")}</p>
       {googleSignInEnabled() ? <GoogleSignIn locale={locale} /> : null}
       <SignUpForm locale={locale} />
       <p className="text-center text-[14px] text-fg-muted">

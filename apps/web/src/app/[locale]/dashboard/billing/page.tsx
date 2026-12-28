@@ -1,8 +1,9 @@
+import { StatusBadge } from "@/components/admin-status";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/guards";
 import { getSubscriptionStatus, severityOf } from "@/lib/queries";
 import { db } from "@/lib/db";
-import { plans } from "@deepcode/db";
+import { FREE_PLAN_ID, plans } from "@deepcode/db";
 import { and, eq } from "drizzle-orm";
 import { Card, Badge, Num, Progress } from "@/components/ui/primitives";
 import { CancelButton, PortalButton, ChoosePlanButton } from "@/components/billing-client";
@@ -24,6 +25,7 @@ export default async function BillingPage({
   const user = await requireUser();
   const t = await getTranslations("billing");
   const p = await getTranslations("pricing");
+  const dash = await getTranslations("dashboard");
   const status = await getSubscriptionStatus(user.id);
 
   const publicPlans = await db()
@@ -34,6 +36,7 @@ export default async function BillingPage({
 
   const prices = await regionalPrices(db().db, publicPlans);
   const canceled = status?.status === "canceled";
+  const onFree = status?.plan.id === FREE_PLAN_ID;
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -54,16 +57,14 @@ export default async function BillingPage({
         </p>
       ) : null}
 
-      {status ? (
+      {status && !onFree ? (
         <Card className="p-6" accent>
           <div className="flex flex-wrap items-baseline justify-between gap-4">
             <div>
               <p className="text-fg-subtle text-[13px]">{t("currentPlan")}</p>
               <p className="text-scale-md font-semibold">{status.plan.name[loc]}</p>
               <div className="mt-1 flex items-center gap-2">
-                <Badge tone={status.status === "active" ? "success" : status.status === "past_due" ? "danger" : "warning"}>
-                  {status.status}
-                </Badge>
+                <StatusBadge status={status.status} />
                 {canceled ? <Badge tone="warning">{t("canceledNote")}</Badge> : null}
               </div>
             </div>
@@ -86,14 +87,19 @@ export default async function BillingPage({
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <PortalButton />
-            {!canceled && status?.plan.id !== "trial" ? <CancelButton atPeriodEnd /> : null}
+            {!canceled && !onFree ? <CancelButton atPeriodEnd /> : null}
           </div>
         </Card>
       ) : null}
 
       <section>
-        <h2 className="text-scale-md font-semibold mb-4">{t("changePlan")}</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {onFree ? (
+          <p className="mb-6 text-[15px] leading-7 text-fg-muted">
+            {t("currentPlan")}: <strong className="font-semibold text-fg">{status.plan.name[loc]}</strong>. {dash("freePlanNote")}
+          </p>
+        ) : null}
+        <h2 className="text-scale-md font-semibold mb-4">{onFree ? dash("choosePlan") : t("changePlan")}</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {publicPlans.map((plan) => (
             <Card key={plan.id} className="p-5 flex flex-col gap-3">
               <p className="font-semibold">{loc === "ar" ? plan.nameAr : plan.nameEn}</p>

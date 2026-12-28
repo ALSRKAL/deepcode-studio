@@ -4,7 +4,7 @@ import { plans, subscriptions, users as accounts } from "@deepcode/db";
 import { call, createTenant, startHarness, type Harness } from "./helpers/harness.js";
 
 /**
- * Owner decision 2026-12-22: an ended trial or a lapsed plan continues on the Free
+ * Owner decision 2026-12-22: an account without a plan, or with a lapsed one, continues on the Free
  * plan, which has the free models only; a paid DeepCode name asks to subscribe.
  */
 let h: Harness;
@@ -30,13 +30,30 @@ async function lapsedTenant() {
   return t;
 }
 
-describe("Free plan after a trial or a lapsed plan", () => {
+describe("Free plan for an account without a usable plan", () => {
   it("moves the account to Free and serves a model of that plan", async () => {
     const t = await lapsedTenant();
     const res = await call(h, t, "chat", { stream: false });
     expect(res.status).toBe(200);
     const rows = await h.gw.deps.db.select().from(subscriptions).where(eq(subscriptions.userId, t.userId));
     expect(rows.filter((r) => r.status === "active").map((r) => r.planId)).toEqual(["free"]);
+  });
+
+  it("keeps a plan canceled at the period end until that end, then moves to Free", async () => {
+    const t = await lapsedTenant();
+    const db = h.gw.deps.db;
+    const set = (expiresAt: Date) =>
+      db.update(subscriptions).set({ status: "canceled", cancelAtPeriodEnd: true, expiresAt }).where(eq(subscriptions.userId, t.userId));
+    const planNow = async () => {
+      await h.gw.deps.auth.invalidate({ userIds: [t.userId] });
+      const res = await h.gw.app.request("/v1/subscription/status", { headers: { authorization: `Bearer ${t.apiKey}` } });
+      return ((await res.json()) as { plan: { id: string } }).plan.id;
+    };
+    await set(new Date(Date.now() + 86_400_000));
+    expect(await planNow()).toBe(t.planId);
+    expect((await call(h, t, "chat", { stream: false })).status).toBe(200);
+    await set(new Date(Date.now() - 1_000));
+    expect(await planNow()).toBe("free");
   });
 
   it("asks a Free user who picks a paid DeepCode name to subscribe", async () => {

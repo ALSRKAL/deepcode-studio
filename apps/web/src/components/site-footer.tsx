@@ -6,7 +6,8 @@ import { LocaleSwitcher } from "./locale-switcher";
 const GITHUB_DESKTOP = "https://github.com/ALSRKAL/deepcode-desktop";
 const GITHUB_ACTIONS = "https://github.com/ALSRKAL/deepcode-studio/actions";
 
-export async function SiteFooter() {
+/** `flush`: the page ends with its own full-width band, so no gap above the footer. */
+export async function SiteFooter({ flush = false }: { flush?: boolean }) {
   const t = await getTranslations("footer");
   const n = await getTranslations("nav");
   const locale = await getLocale();
@@ -14,7 +15,7 @@ export async function SiteFooter() {
   const year = new Date().getFullYear();
   const linkClass = "inline-flex min-h-11 items-center text-[14px] text-fg-muted hover:text-fg";
   return (
-    <footer className="mt-24 border-t border-border">
+    <footer className={`border-t border-border ${flush ? "" : "mt-24"}`}>
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.2fr_1fr_1fr_1fr]">
         <div className="grid content-start gap-3">
           <Link href={L("/")} className="inline-flex items-center gap-2" aria-label="DeepCode Studio">

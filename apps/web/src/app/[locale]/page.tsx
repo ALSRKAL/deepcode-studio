@@ -1,18 +1,18 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { catalogModels, plans, releases, TRIAL_PLAN } from "@deepcode/db";
+import { catalogModels, plans, releases } from "@deepcode/db";
 import { absoluteUrl, pageMetadata } from "@/lib/seo";
 import { siteUrl } from "@/lib/siteUrl";
 import { JsonLd } from "@/components/json-ld";
 import { db } from "@/lib/db";
 import { SignedInSwitch } from "@/components/signed-in";
-import { env } from "@/lib/env";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { ProductWindow } from "@/components/home/product-window";
+import { AppShot, AppWindow } from "@/components/home/app-shot";
+import { SplitHero } from "@/components/home/split-hero";
 import { ButtonLink } from "@/components/ui/button";
-import { LtrIsland } from "@/components/ltr-island";
 import { PlanTable } from "@/components/plan-table";
+import { isFreeSlot } from "@/lib/platformModels";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 }
 
 function contextLabel(tokens: number): string {
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(tokens % 1_000_000 === 0 ? 0 : 1)}M`;
+  if (tokens >= 1_000_000) return `${Number((tokens / 1_000_000).toFixed(1))}M`;
   return `${Math.round(tokens / 1024)}K`;
 }
 
@@ -32,6 +32,7 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations("home");
+  const shotLocale = locale === "en" ? "en" : "ar";
   const f = await getTranslations("faq");
   const p = await getTranslations("pricing");
   const d = await getTranslations("download");
@@ -41,35 +42,25 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
   const planName = (plan: (typeof publicPlans)[number]) => (locale === "ar" ? plan.nameAr : plan.nameEn);
   const publicModelIds = [...new Set(publicPlans.flatMap((plan) => plan.allowedModels))];
   const catalogRows = publicModelIds.length
-    ? await db().db.select().from(catalogModels).where(inArray(catalogModels.id, publicModelIds))
+    ? await db()
+        .db.select()
+        .from(catalogModels)
+        .where(and(inArray(catalogModels.id, publicModelIds), eq(catalogModels.status, "active")))
+        .orderBy(catalogModels.sortOrder)
     : [];
   const models = catalogRows
-    .filter((model) => model.status === "active")
     .map((model) => {
-      const first = publicPlans.find((plan) => plan.allowedModels.includes(model.id));
+      const inPlans = publicPlans.filter((plan) => plan.allowedModels.includes(model.id));
       return {
         id: model.id,
         name: model.displayName,
         context: model.contextWindow ? contextLabel(model.contextWindow) : "",
-        plan: first ? planName(first) : "",
-        planOrder: first ? publicPlans.indexOf(first) : publicPlans.length,
-        trial: (TRIAL_PLAN.allowedModels as readonly string[]).includes(model.id),
+        free: isFreeSlot(model.id),
+        order: publicPlans.indexOf(inPlans[0]!),
+        plans: inPlans.length === publicPlans.length ? t("everyPlan") : inPlans.map(planName).join(locale === "ar" ? "، " : ", "),
       };
     })
-    .sort((a, b) => a.planOrder - b.planOrder || a.name.localeCompare(b.name));
-  // Show the ladder, not eight Starter models: two examples from each tier first.
-  const featuredModels = (() => {
-    const picked = [0, 1, 2, 3].flatMap((order) => models.filter((model) => model.planOrder === order).slice(0, 2));
-    const seen = new Set(picked.map((model) => model.id));
-    for (const model of models) {
-      if (picked.length >= 8) break;
-      if (!seen.has(model.id)) {
-        picked.push(model);
-        seen.add(model.id);
-      }
-    }
-    return picked.slice(0, 8);
-  })();
+    .sort((x, y) => Number(y.free) - Number(x.free) || x.order - y.order);
 
   const releaseRows = await db()
     .db.select()
@@ -131,108 +122,106 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
       <JsonLd data={[softwareJsonLd, faqJsonLd]} />
       <SiteHeader />
       <main id="main">
-        {/* 1 — Hero */}
-        <section className="mx-auto max-w-6xl px-4 pt-12 pb-16 md:pt-20 md:pb-20">
-          <h1 className="max-w-4xl text-display font-semibold tracking-[-0.03em] text-balance [html[lang=ar]_&]:tracking-normal">
-            {t("heroTitle")}
-          </h1>
-          <p className="mt-5 max-w-2xl text-[17px] leading-8 text-fg-muted md:text-[18px]">{t("heroSub")}</p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+        {/* 1 — Hero: the reader's words on paper, the code on ink, the cyan stem between */}
+        <SplitHero>
+          <h1 className="text-display font-semibold tracking-[-0.03em] text-balance [html[lang=ar]_&]:tracking-normal">{t("heroTitle")}</h1>
+          <p className="mt-6 max-w-xl text-[17px] leading-8 text-fg-muted md:text-[18px]">{t("heroSub")}</p>
+          <div className="mt-9 flex flex-wrap items-center gap-3">
             <ButtonLink href={`/${locale}/download`} size="lg">
               {t("ctaDownload")}
             </ButtonLink>
-            {env.TRIAL_ENABLED ? (
-              <SignedInSwitch
-                signedIn={
-                  <ButtonLink href={`/${locale}/dashboard`} size="lg" variant="secondary">
-                    {nav("dashboard")}
-                  </ButtonLink>
-                }
-                signedOut={
-                  <ButtonLink href={`/${locale}/sign-up`} size="lg" variant="secondary">
-                    {t("ctaTrial")}
-                  </ButtonLink>
-                }
-              />
-            ) : (
-              <ButtonLink href={`/${locale}/pricing`} size="lg" variant="secondary">
-                {p("allPlans")}
-              </ButtonLink>
-            )}
+            <SignedInSwitch
+              signedIn={
+                <ButtonLink href={`/${locale}/dashboard`} size="lg" variant="secondary">
+                  {nav("dashboard")}
+                </ButtonLink>
+              }
+              signedOut={
+                <ButtonLink href={`/${locale}/sign-up`} size="lg" variant="secondary">
+                  {t("ctaStart")}
+                </ButtonLink>
+              }
+            />
           </div>
           <p className="mt-4 text-[13px] text-fg-subtle">{t("heroNote")}</p>
-          <div className="mt-12 md:mt-16">
-            <ProductWindow />
+        </SplitHero>
+
+        {/* 2 — The same request in the real app, then its three moments */}
+        <section className="mx-auto max-w-6xl px-4 pt-20 pb-20 md:pt-28 md:pb-28">
+          <h2 className="max-w-3xl text-display-sm font-semibold tracking-[-0.02em] [html[lang=ar]_&]:tracking-normal">{t("storyTitle")}</h2>
+          <p className="mt-4 max-w-2xl text-[16px] leading-7 text-fg-muted">{t("storySub")}</p>
+          <div className="mt-10">
+            <AppWindow locale={shotLocale} alt={t("shotApp")} />
           </div>
+          <ol className="mt-16 grid gap-14 md:mt-24 md:gap-0">
+            {([
+              ["ask", 1300, 957],
+              ["change", 1046, 590],
+              ["tried", 982, 550],
+            ] as const).map(([name, width, height]) => (
+              <li key={name} className="grid items-center gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] md:gap-0">
+                <div className="md:pe-12">
+                  <h3 className="text-scale-lg font-semibold">{t(`story.${name}.title`)}</h3>
+                  <p className="mt-3 max-w-md text-[16px] leading-8 text-fg-muted">{t(`story.${name}.body`)}</p>
+                </div>
+                {/* The stem runs unbroken through the three rows. */}
+                <div className="md:border-s-[3px] md:border-primary md:py-8 md:ps-12">
+                  <AppShot name={name} locale={shotLocale} width={width} height={height} alt={t(`story.${name}.alt`)} />
+                </div>
+              </li>
+            ))}
+          </ol>
         </section>
 
-        {/* 2 — Product proof */}
+        {/* 3 — What else is in it */}
         <section className="border-y border-border bg-surface">
-          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-20 md:grid-cols-2 md:py-28">
-            <div>
-              <h2 className="text-display-sm font-semibold tracking-[-0.02em] [html[lang=ar]_&]:tracking-normal">{t("proofTitle")}</h2>
-              <p className="mt-4 max-w-lg text-[16px] leading-7 text-fg-muted">{t("proofBody")}</p>
-              <ul className="mt-8 grid gap-6">
-                {(["1", "2", "3"] as const).map((n) => (
-                  <li key={n} className="grid gap-1.5">
-                    <h3 className="text-[17px] font-semibold">{t(`proof${n}Title`)}</h3>
-                    <p className="max-w-md text-[15px] leading-7 text-fg-muted">{t(`proof${n}Body`)}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <LtrIsland as="pre" tabIndex={0} className="overflow-x-auto rounded-lg bg-ink p-5 text-[13px] leading-7 text-ink-fg">
-              <span className="block text-ink-muted">{'$ deepcode "add email validation"'}</span>
-              <span className="mt-3 block text-accent-glow">plan</span>
-              <span className="block text-ink-fg/90">{"read src/forms/signup.tsx"}</span>
-              <span className="block text-ink-fg/90">{"write the diff, then run the tests"}</span>
-              <span className="mt-3 block text-accent-glow">edit</span>
-              <span className="block text-ink-fg/90">{"src/forms/signup.tsx  +9 −2"}</span>
-              <span className="mt-3 block text-accent-glow">test</span>
-              <span className="block text-code-add">{"✓ tests passed"}</span>
-            </LtrIsland>
+          <div className="mx-auto max-w-6xl px-4 py-20 md:py-24">
+            <h2 className="text-display-sm font-semibold tracking-[-0.02em] [html[lang=ar]_&]:tracking-normal">{t("moreTitle")}</h2>
+            <dl className="mt-10 grid gap-x-16 md:grid-cols-2">
+              {(["arabic", "phone", "skills", "usage"] as const).map((key) => (
+                <div key={key} className="border-t border-border py-7">
+                  <dt className="text-[18px] font-semibold">{t(`more.${key}.title`)}</dt>
+                  <dd className="mt-2 max-w-md text-[15px] leading-7 text-fg-muted">{t(`more.${key}.body`)}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
 
-        {/* 3 — Models */}
-        <section className="mx-auto max-w-6xl px-4 py-20 md:py-28">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="text-display-sm font-semibold tracking-[-0.02em] [html[lang=ar]_&]:tracking-normal">{t("modelsTitle")}</h2>
-              <p className="mt-3 max-w-2xl text-[16px] leading-7 text-fg-muted">{t("modelsSub")}</p>
-            </div>
-            <a href={`/${locale}/docs#models`} className="inline-flex min-h-11 items-center text-[14px] font-medium text-primary hover:underline underline-offset-2">
+        {/* 4 — Models: our names only (owner's rule), and only the ones that work now */}
+        <section className="mx-auto grid max-w-6xl gap-10 px-4 py-20 md:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-16">
+          <div>
+            <h2 className="text-display-sm font-semibold tracking-[-0.02em] [html[lang=ar]_&]:tracking-normal">{t("modelsTitle")}</h2>
+            <p className="mt-4 text-[16px] leading-8 text-fg-muted">{t("modelsSub")}</p>
+            <a href={`/${locale}/docs#models`} className="mt-3 inline-flex min-h-11 items-center text-[14px] font-medium text-primary underline-offset-2 hover:underline">
               {t("modelsAll")}
             </a>
           </div>
-          <div className="mt-8 max-h-[520px] overflow-auto rounded-lg border border-border bg-surface" role="region" tabIndex={0} aria-label={t("modelsTitle")}>
-            <table className="w-full min-w-0 text-[14px] sm:min-w-[560px]">
-              <thead className="sticky top-0 z-10 bg-surface">
-                <tr className="border-b border-border text-start text-[13px] text-fg-subtle">
-                  <th scope="col" className="px-5 py-3 text-start font-medium">{t("colModel")}</th>
-                  <th scope="col" className="hidden px-5 py-3 text-end font-medium sm:table-cell">{t("colContext")}</th>
-                  <th scope="col" className="px-5 py-3 text-start font-medium">{t("colPlan")}</th>
+          <table className="w-full self-start text-[15px]">
+            <caption className="sr-only">{t("modelsTitle")}</caption>
+            <thead>
+              <tr className="border-b border-border-strong text-[13px] text-fg-subtle">
+                <th scope="col" className="py-3 text-start font-medium">{t("colModel")}</th>
+                <th scope="col" className="hidden px-4 py-3 text-end font-medium sm:table-cell">{t("colContext")}</th>
+                <th scope="col" className="py-3 ps-4 text-start font-medium">{t("colPlan")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {models.map((model) => (
+                <tr key={model.id} className="border-b border-border">
+                  <th scope="row" className="py-4 text-start font-medium">
+                    <bdi dir="ltr">{model.name}</bdi>
+                    {model.free ? <span className="ms-2.5 rounded-sm bg-success/8 px-2 py-0.5 text-[12px] text-success">{t("free")}</span> : null}
+                  </th>
+                  <td className="hidden px-4 py-4 text-end text-fg-muted tabular sm:table-cell"><bdi dir="ltr">{model.context}</bdi></td>
+                  <td className="py-4 ps-4 text-fg-muted">{model.plans}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {featuredModels.map((model) => (
-                  <tr key={model.id} className="border-b border-border last:border-0">
-                    <td className="px-5 py-3.5 font-medium"><bdi dir="ltr">{model.name}</bdi></td>
-                    <td className="hidden px-5 py-3.5 text-end tabular sm:table-cell"><bdi dir="ltr">{model.context}</bdi></td>
-                    <td className="px-5 py-3.5">
-                      <span>{model.plan}</span>
-                      {model.trial ? (
-                        <span className="ms-2 rounded-full bg-primary/10 px-2 py-0.5 text-[12px] text-primary-hover">{t("trialIncluded")}</span>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </section>
 
-        {/* 4 — Pricing */}
+        {/* 5 — Pricing */}
         <section className="border-y border-border bg-surface">
           <div className="mx-auto max-w-6xl px-4 py-20 md:py-28">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -250,7 +239,24 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
           </div>
         </section>
 
-        {/* 5 — Download */}
+        {/* 6 — FAQ */}
+        <section className="mx-auto max-w-3xl px-4 py-20 md:py-28">
+          <h2 className="text-display-sm font-semibold tracking-[-0.02em] [html[lang=ar]_&]:tracking-normal">{t("faqTitle")}</h2>
+          <p className="mt-3 text-[16px] leading-7 text-fg-muted">{t("faqSub")}</p>
+          <div className="mt-8 border-y border-border">
+            {faqs.map(([question, answer]) => (
+              <details key={question} className="group border-b border-border py-5 last:border-0">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[16px] font-medium [&::-webkit-details-marker]:hidden">
+                  {question}
+                  <span aria-hidden="true" className="text-[20px] leading-none text-fg-subtle transition-transform duration-200 group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-3 text-[15px] leading-7 text-fg-muted">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* 7 — Download */}
         <section className="bg-ink text-ink-fg">
           <div className="mx-auto max-w-6xl px-4 py-20 md:py-28">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -284,25 +290,8 @@ export default async function LandingPage({ params }: { params: Promise<{ locale
             </div>
           </div>
         </section>
-
-        {/* 6 — FAQ */}
-        <section className="mx-auto max-w-3xl px-4 py-20 md:py-28">
-          <h2 className="text-display-sm font-semibold tracking-[-0.02em] [html[lang=ar]_&]:tracking-normal">{t("faqTitle")}</h2>
-          <p className="mt-3 text-[16px] leading-7 text-fg-muted">{t("faqSub")}</p>
-          <div className="mt-8 border-y border-border">
-            {faqs.map(([question, answer]) => (
-              <details key={question} className="group border-b border-border py-5 last:border-0">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[16px] font-medium [&::-webkit-details-marker]:hidden">
-                  {question}
-                  <span aria-hidden="true" className="text-[20px] leading-none text-fg-subtle transition-transform duration-200 group-open:rotate-45">+</span>
-                </summary>
-                <p className="mt-3 text-[15px] leading-7 text-fg-muted">{answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
       </main>
-      <SiteFooter />
+      <SiteFooter flush />
     </>
   );
 }

@@ -3,11 +3,10 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
-import { authAccounts, authSessions, authTwoFactor, authVerifications, userRole, userStatus } from "@deepcode/db";
+import { authAccounts, authSessions, authTwoFactor, authVerifications, ensureFreeSubscription, userRole, userStatus } from "@deepcode/db";
 import { db } from "./db";
 import { env } from "./env";
 import { sendMail } from "./mail";
-import { startTrialForNewUser } from "./trial";
 
 /**
  * Better Auth's view of the domain `users` table (docs/plan/03 §4): its user model
@@ -89,10 +88,10 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // Every new account (email or Google) starts a 24-hour free trial.
+        // Every new account (email or Google) starts on the permanent Free plan.
         after: async (user) => {
-          await startTrialForNewUser(db().db, user.id).catch((err) =>
-            console.error("[trial] could not start the free trial", err instanceof Error ? err.message : err),
+          await ensureFreeSubscription(db().db, user.id).catch((err) =>
+            console.error("[free] could not start the Free plan", err instanceof Error ? err.message : err),
           );
         },
       },

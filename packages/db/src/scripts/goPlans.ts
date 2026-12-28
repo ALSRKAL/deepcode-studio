@@ -5,7 +5,7 @@
  *   GO_EXTRA_KEY_ID=<id> OWNER_EMAIL=... pnpm --filter @deepcode/db go:plans
  *
  * What it guarantees:
- * - every public plan (free/trial/starter/pro/team) uses OpenCode Go models only;
+ * - every public plan (free/starter/pro/team) uses OpenCode Go models only;
  * - the owner has a private plan with the Go models plus every Synthetic model;
  * - selected Go models are active, routed and Go-weighted priced;
  * - stale Go routes for Synthetic `deepcode-*` models are disabled, so those names
@@ -31,7 +31,6 @@ import {
   publicModelsFor,
   PUBLIC_PLAN_RPM,
   PUBLIC_PLAN_STREAMS,
-  TRIAL_HOURS,
   goWeightedCredits,
 } from "../catalog.js";
 import {
@@ -235,21 +234,6 @@ try {
       sortOrder: 0,
     },
     {
-      id: "trial",
-      tier: "free" as const,
-      nameEn: "Free trial",
-      nameAr: "تجربة مجانية",
-      creditsPerPeriod: GO_FREE_PLAN_CREDITS,
-      rpmLimit: PUBLIC_PLAN_RPM.trial,
-      maxConcurrentStreams: PUBLIC_PLAN_STREAMS.trial,
-      allowedModels: publicModelsFor("trial"),
-      maxOutputTokens: 32_768,
-      maxDevices: 1,
-      maxKeys: 1,
-      isPublic: false,
-      sortOrder: 0,
-    },
-    {
       id: "starter-monthly",
       tier: "starter" as const,
       nameEn: "Starter",
@@ -393,7 +377,7 @@ try {
   }
   console.log(
     `go plans ready: ${goModels.length} Go models; ${goKeys.length} active Go keys (${capacity} credits); ` +
-      `${EXPECTED_USERS} team users = ${topPlanUsers}; owner=${OWNER_EMAIL}; trial=${TRIAL_HOURS}h`,
+      `${EXPECTED_USERS} team users = ${topPlanUsers}; owner=${OWNER_EMAIL}`,
   );
 } finally {
   await close();

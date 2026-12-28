@@ -143,7 +143,7 @@ export default async function UsagePage({
                   </td>
                   <td className="px-4 py-2">
                     <Badge tone={r.status === "ok" ? "success" : r.status === "client_abort" ? "warning" : "danger"}>
-                      {r.status}
+                      {r.status === "ok" ? d("requestOk") : r.status === "client_abort" ? d("requestStopped") : d("requestFailed")}
                       {r.estimated ? ` · ${t("estimated")}` : ""}
                     </Badge>
                   </td>

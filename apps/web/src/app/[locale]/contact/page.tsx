@@ -26,7 +26,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
         <h1 className="text-display-sm font-semibold">{t("title")}</h1>
         <p className="mt-3 max-w-2xl text-[16px] leading-7 text-fg-muted">{t("sub")}</p>
         <div className="mt-10 grid gap-4 md:grid-cols-2">
-          <Card className="p-6">
+          <Card className={`p-6 ${env.SUPPORT_EMAIL ? "" : "md:col-span-2"}`}>
             <h2 className="text-[18px] font-semibold">{t("githubTitle")}</h2>
             <p className="mt-2 text-[15px] leading-7 text-fg-muted">{t("githubBody")}</p>
             <a
