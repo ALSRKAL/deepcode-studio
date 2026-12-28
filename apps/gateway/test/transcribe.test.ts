@@ -1,5 +1,8 @@
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { transcriptionUrl } from "../src/transcribe.js";
+import { toMp3, transcriptionUrl } from "../src/transcribe.js";
 import { createTenant, startHarness, type Harness, type Tenant } from "./helpers/harness.js";
 
 let h: Harness;
@@ -59,6 +62,43 @@ describe("voice typing", () => {
     const res = await send(big);
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  it("lets a chat model of the plan listen, and falls back when it cannot", async () => {
+    // Stands in for ffmpeg: marks what it was given, so the test sees that it ran.
+    const converter = join(mkdtempSync(join(tmpdir(), "stt-")), "convert");
+    writeFileSync(converter, "#!/bin/sh\nprintf 'MP3:'; /bin/cat\n");
+    chmodSync(converter, 0o755);
+    const before = { ...h.gw.deps.config };
+    Object.assign(h.gw.deps.config, { transcribeModels: ["chat:hearing-model", "second-model"], ffmpegPath: converter });
+    const answer = (content: string, finish_reason = "stop") => ({ json: { choices: [{ finish_reason, message: { content } }] } });
+    // The budget test above used up this account's day.
+    await h.gw.deps.redis.del(...(await h.gw.deps.redis.keys("*stt:*")));
+    try {
+      h.mock.script(t.poolSecrets[0]!, answer(" افتح ملف README "));
+      expect(await (await send(recording)).json()).toEqual({ text: "افتح ملف README" });
+      const sent = h.mock.requestsFor(t.poolSecrets[0]!).at(-1)!;
+      expect(sent.path).toBe("/openai/v1/chat/completions");
+      const body = sent.body as { model: string; messages: { content: { input_audio?: { data: string; format: string } }[] }[] };
+      expect(body.model).toBe("hearing-model");
+      const audio = body.messages[0]!.content[0]!.input_audio!;
+      expect(audio.format).toBe("mp3");
+      expect(Buffer.from(audio.data, "base64").toString()).toBe("MP3:RECORDED-SOUND");
+
+      h.mock.script(t.poolSecrets[0]!, answer("[[NO_SPEECH]]"));
+      expect(await (await send(recording)).json()).toEqual({ text: "" });
+      // Cut off, then empty: neither is passed on as a transcript.
+      for (const bad of [answer("half a sent", "length"), answer("")]) {
+        h.mock.script(t.poolSecrets[0]!, bad, { json: { text: "from the second" } });
+        expect(await (await send(recording)).json()).toEqual({ text: "from the second" });
+      }
+      Object.assign(h.gw.deps.config, { ffmpegPath: "/nonexistent" });
+      h.mock.script(t.poolSecrets[0]!, { json: { text: "still works" } });
+      expect(await (await send(recording)).json()).toEqual({ text: "still works" });
+      await expect(toMp3("/bin/false", Buffer.from("x"))).rejects.toThrow();
+    } finally {
+      Object.assign(h.gw.deps.config, before);
+    }
   });
 
   it("uses the pay-as-you-go path of the same provider", () => {

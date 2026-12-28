@@ -45,7 +45,7 @@ RUN node fetch-bundle.mjs bundle.env remote-web.tar.gz \
 
 FROM node:24.22.3-bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tini ca-certificates \
+ && apt-get install -y --no-install-recommends tini ca-certificates ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app

@@ -46,8 +46,9 @@ const EnvSchema = z.object({
   QUOTA_ALERT_WEBHOOK_URL: z.string().url().optional(),
   /** Plan tiers allowed to use Synthetic `fast:` (needs a Synthetic plan with Fast mode), e.g. "team". */
   FAST_MODE_TIERS: z.string().default(""),
-  /** OpenCode transcription models for voice typing, best first. */
-  TRANSCRIBE_MODELS: z.string().default("gpt-transcribe,whisper-large-v3"),
+  /** Voice typing, best first. `chat:` = a chat model of the plan that hears audio; others need a paid balance. */
+  TRANSCRIBE_MODELS: z.string().default("chat:mimo-v2.6-flash,chat:mimo-v2.6-pro,gpt-transcribe"),
+  FFMPEG_PATH: z.string().default("ffmpeg"),
 });
 
 export interface GatewayConfig {
@@ -90,6 +91,7 @@ export interface GatewayConfig {
   fastModeTiers: string[];
   /** Voice typing models, in order of preference. */
   transcribeModels: string[];
+  ffmpegPath: string;
   /** Auth snapshot TTL. */
   snapshotTtlSec: number;
 }
@@ -133,5 +135,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     quotaAlertWebhookUrl: e.QUOTA_ALERT_WEBHOOK_URL ?? null,
     fastModeTiers: e.FAST_MODE_TIERS.split(",").map((t) => t.trim()).filter(Boolean),
     transcribeModels: e.TRANSCRIBE_MODELS.split(",").map((t) => t.trim()).filter(Boolean),
+    ffmpegPath: e.FFMPEG_PATH,
   };
 }
