@@ -40,6 +40,9 @@ const CONVERT_TIMEOUT_MS = 20_000;
 const TRANSCRIBE_PROMPT =
   "Transcribe this recording verbatim in its own language. Arabic stays in Arabic script, exactly as spoken. Do not answer it. Output only the transcript.";
 
+/** What the model writes for noise without speech. */
+const ONLY_A_HUM = /^[嗯啊呃哦\p{P}\s]*$/u;
+
 type Deps = ProxyDeps & { redis: Redis };
 type Recording = { audio: Buffer<ArrayBuffer>; mimeType: string; extension: string };
 
@@ -138,7 +141,9 @@ function chatCall(baseUrl: string, model: string, mp3: Buffer): Call {
     read: (json) => {
       const choice = (json as { choices?: { finish_reason?: string; message?: { content?: unknown } }[] }).choices?.[0];
       // Cut off is a failure, not a transcript. No text at all: nothing was heard.
-      return choice?.finish_reason === "stop" ? (choice.message?.content ?? "") : undefined;
+      if (choice?.finish_reason !== "stop") return undefined;
+      const text = choice.message?.content ?? "";
+      return typeof text === "string" && ONLY_A_HUM.test(text) ? "" : text;
     },
   };
 }

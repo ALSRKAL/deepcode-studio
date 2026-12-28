@@ -92,7 +92,7 @@ describe("voice typing", () => {
       }
       // Two models heard nothing: silence, not an error.
       Object.assign(h.gw.deps.config, { transcribeModels: ["chat:hearing-model", "chat:other-model"] });
-      h.mock.script(t.poolSecrets[0]!, answer(null), answer(""));
+      h.mock.script(t.poolSecrets[0]!, answer(null), answer("嗯。"));
       const silent = await send(recording);
       expect([silent.status, await silent.json()]).toEqual([200, { text: "" }]);
       Object.assign(h.gw.deps.config, { transcribeModels: ["chat:hearing-model", "second-model"], ffmpegPath: "/nonexistent" });
