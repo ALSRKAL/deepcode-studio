@@ -124,9 +124,13 @@ describe("voice typing", () => {
       expect(last().path).toBe("/google/v1beta/models/best-model:generateContent");
       const body = last().body as { contents: { parts: { inlineData?: { mimeType: string; data: string } }[] }[] };
       expect(body.contents[0]!.parts[0]!.inlineData!.mimeType).toBe("audio/mp3");
+      // Silence is an answer: nobody else is asked to guess.
+      Object.assign(h.gw.deps.config, { transcribeBestMinutesPerDay: 9 });
+      h.mock.script(t.poolSecrets[0]!, best(""));
+      expect(await say()).toBe("");
       h.mock.script(t.poolSecrets[0]!, best("half a", "MAX_TOKENS"), next);
       expect(await say()).toBe("from the next");
-      // This account's third (two minutes) is used up: the best model is no longer asked.
+      // This account's third (three minutes) is used up: the best model is no longer asked.
       h.mock.script(t.poolSecrets[0]!, next);
       expect(await say()).toBe("from the next");
       expect(last().path).toBe("/openai/v1/chat/completions");

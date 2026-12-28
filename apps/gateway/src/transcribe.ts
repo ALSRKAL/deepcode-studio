@@ -228,9 +228,11 @@ async function transcribe(deps: Deps, rec: Recording, requestId: string, userId:
           const text = call.read(JSON.parse(raw));
           if (typeof text !== "string") throw new Error("no text in the transcription response");
           if (kind && !text.trim()) {
-            // Sometimes it misses a good recording, so another model listens before we call it silence.
-            heardNothing = true;
             deps.logger.info("transcription empty", { requestId, model });
+            // Gemini is right about silence; MiMo sometimes misses a good recording, and
+            // asked about noise it makes a word up, so only another model checks MiMo.
+            if (kind === "gemini") return "";
+            heardNothing = true;
             continue;
           }
           deps.logger.info("transcribed", { requestId, model, audioBytes: rec.audio.byteLength, ms: deps.now() - startedAt });
