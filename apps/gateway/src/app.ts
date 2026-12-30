@@ -317,7 +317,7 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
       const live = sub ? await deps.limits.peek(`key:${snapshot.keyId}`, sub.id) : null;
       const body: SubscriptionStatusResponse = sub
         ? {
-            plan: { id: sub.plan.id, tier: sub.plan.tier, name: { en: sub.plan.nameEn, ar: sub.plan.nameAr } },
+            plan: { id: sub.plan.id, tier: sub.plan.tier, name: planLabel(sub.plan, snapshot.vip) },
             status: sub.status,
             credits: {
               limit: sub.creditsLimit,
@@ -489,6 +489,11 @@ function buildApp(deps: Gateway["deps"], metrics: Metrics, logger: Logger): Hono
  * version is only recorded at sign-in, so filtering by it left updated computers on the
  * upstream names, showing a different menu from others on the same plan.
  */
+/** What the app shows as the plan name; a premium customer gets a crown before it. */
+function planLabel(plan: { nameEn: string; nameAr: string }, vip = false): { en: string; ar: string } {
+  return vip ? { en: `👑 Premium · ${plan.nameEn}`, ar: `👑 عميل مميز · ${plan.nameAr}` } : { en: plan.nameEn, ar: plan.nameAr };
+}
+
 function listedModels(snapshot: AuthSnapshot): string[] {
   return [...(snapshot.subscription?.plan.allowedModels ?? [])];
 }

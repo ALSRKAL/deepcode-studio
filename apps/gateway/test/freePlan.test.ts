@@ -86,4 +86,16 @@ describe("Free plan for an account without a usable plan", () => {
     expect(mine.limits.allowedModels).toContain(model);
     expect((await listed(other.apiKey)).limits.allowedModels).not.toContain(model);
   });
+
+  it("shows a premium customer's crown in the plan name, and only theirs", async () => {
+    const vip = await lapsedTenant();
+    const other = await lapsedTenant();
+    await h.gw.deps.db.update(accounts).set({ isVip: true }).where(eq(accounts.id, vip.userId));
+    const plan = async (key: string) => {
+      const res = await h.gw.app.request("/v1/subscription/status", { headers: { authorization: `Bearer ${key}` } });
+      return ((await res.json()) as { plan: { id: string; name: { en: string; ar: string } } }).plan;
+    };
+    expect(await plan(vip.apiKey)).toMatchObject({ id: "free", name: { ar: "👑 عميل مميز · مجاني", en: "👑 Premium · Free" } });
+    expect((await plan(other.apiKey)).name).toEqual({ ar: "مجاني", en: "Free" });
+  });
 });

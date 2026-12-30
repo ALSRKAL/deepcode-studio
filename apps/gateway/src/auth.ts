@@ -37,6 +37,8 @@ export interface AuthSnapshot {
   keyExpiresAt: number | null;
   userId: string;
   userStatus: "active" | "suspended";
+  /** Premium customer; missing in snapshots cached by an older gateway. */
+  vip?: boolean;
   subscription: SubscriptionSnapshot | null;
 }
 
@@ -52,7 +54,7 @@ export function snapshotKey(hash: string): string {
 /** Live subscription first (trialing/active/past_due), else the most recent one. */
 async function loadSnapshot(db: Database, keyHash: string, now: number): Promise<AuthSnapshot | null> {
   const [row] = await db
-    .select({ key: virtualApiKeys, userStatus: users.status, extraModels: users.extraModels })
+    .select({ key: virtualApiKeys, userStatus: users.status, extraModels: users.extraModels, vip: users.isVip })
     .from(virtualApiKeys)
     .innerJoin(users, eq(users.id, virtualApiKeys.userId))
     .where(eq(virtualApiKeys.keyHash, keyHash));
@@ -72,6 +74,7 @@ async function loadSnapshot(db: Database, keyHash: string, now: number): Promise
     keyExpiresAt: row.key.expiresAt?.getTime() ?? null,
     userId: row.key.userId,
     userStatus: row.userStatus,
+    vip: row.vip,
     subscription: sub
       ? {
           id: sub.s.id,

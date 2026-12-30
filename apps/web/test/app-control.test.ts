@@ -122,6 +122,25 @@ describe("announcements and the agent's text", () => {
     await db.delete(appNotices).where(eq(appNotices.id, shown!.id));
   });
 
+  it("shows a message for one customer to that customer only, before the public ones", async () => {
+    const [customer] = await db.insert(users).values({ email: `gift-${Date.now()}@example.test` }).returning({ id: users.id });
+    const text = (en: string) => ({ textAr: "رسالة", textEn: en, tone: "info" as const, linkPath: null, days: 2 });
+    expect(await addNotice(db, admin, { ...text("gift"), userId: customer!.id })).toEqual({ ok: true });
+    expect(await addNotice(db, admin, text("public"))).toEqual({ ok: true });
+    const seenBy = async (userId: string | null) => (await ask({ userId })).notices.map((n) => n.text.en);
+    expect(await seenBy(customer!.id)).toEqual(["gift", "public"]);
+    expect(await seenBy(admin.id)).toEqual(["public"]);
+    expect(await seenBy(null)).toEqual(["public"]);
+    // A customer's messages never use up the room for public ones, nor the other way round.
+    for (let i = 0; i < 4; i += 1) expect(await addNotice(db, admin, text(`public ${i}`))).toEqual({ ok: true });
+    expect(await addNotice(db, admin, text("one too many"))).toEqual({ ok: false, code: "too_many" });
+    expect(await addNotice(db, admin, { ...text("gift 2"), userId: customer!.id })).toEqual({ ok: true });
+    expect((await seenBy(customer!.id)).slice(0, 2).sort()).toEqual(["gift", "gift 2"]);
+    expect(await seenBy(customer!.id)).toHaveLength(5);
+    await db.delete(appNotices);
+    await db.delete(users).where(eq(users.id, customer!.id));
+  });
+
   it("keeps the agent's text short, checks tester emails and records every change", async () => {
     expect(await setAgentNote(db, admin, { text: "x".repeat(4001) })).toEqual({ ok: false, code: "too_long" });
     expect(await setAgentNote(db, admin, { text: " قل مرحبًا " })).toEqual({ ok: true });

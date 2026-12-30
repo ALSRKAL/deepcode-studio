@@ -107,6 +107,7 @@ export default async function AdminControlPage() {
                     <bdi>{n.textEn}</bdi>
                   </span>
                 </span>
+                {n.userId ? <Badge tone="neutral">{t("noticeOne")}</Badge> : null}
                 <Badge tone={n.tone === "warning" ? "warning" : "neutral"}>{n.tone === "warning" ? t("toneWarning") : t("toneInfo")}</Badge>
                 {n.endsAt ? (
                   <span className="text-[13px] text-fg-subtle">{t("noticeUntil", { date: format.dateTime(n.endsAt, { dateStyle: "medium" }) })}</span>

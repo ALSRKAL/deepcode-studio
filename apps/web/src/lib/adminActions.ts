@@ -130,6 +130,22 @@ export async function adjustCredits(
   return { ok: true, userId };
 }
 
+/** Premium customer: a crown before the plan name in the app. Changes no limit and no price. */
+export async function setVip(
+  db: Database,
+  admin: { id: string; ip?: string },
+  input: { userId: string; vip: boolean },
+): Promise<AdminOutcome> {
+  const parsed = z.object({ userId: z.string().uuid(), vip: z.boolean() }).safeParse(input);
+  if (!parsed.success) return { ok: false, code: "invalid_input" };
+  const { userId, vip } = parsed.data;
+  const updated = await db.update(users).set({ isVip: vip, updatedAt: new Date() }).where(eq(users.id, userId)).returning({ id: users.id });
+  if (updated.length === 0) return { ok: false, code: "not_found" };
+  await audit(db, { actorId: admin.id, action: vip ? "user.vip_on" : "user.vip_off", targetType: "user", targetId: userId, ip: admin.ip });
+  await invalidateGateway({ userIds: [userId] });
+  return { ok: true };
+}
+
 export async function setUserStatus(
   db: Database,
   admin: { id: string; ip?: string },

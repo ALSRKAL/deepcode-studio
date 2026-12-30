@@ -75,6 +75,8 @@ export const users = pgTable(
      * 2026-12-23). On the user, not the subscription, so they outlive the trial.
      */
     extraModels: text("extra_models").array().notNull().default(sql`'{}'::text[]`),
+    /** Premium customer (owner request 2026-12-30): a crown before the plan name in the app. */
+    isVip: boolean("is_vip").notNull().default(false),
     /** Better Auth columns (TOTP two-factor plugin); null until the user enrols. */
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     twoFactorSecret: text("two_factor_secret"),
@@ -730,6 +732,8 @@ export const appNotices = pgTable("app_notices", {
   tone: text("tone").$type<"info" | "warning">().notNull().default("info"),
   /** Path on our own site, or null. */
   linkPath: text("link_path"),
+  /** Only this customer sees it; null for everyone. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
   endsAt: ts("ends_at"),
   /** Null while shown. */
   stoppedAt: ts("stopped_at"),

@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, or, type SQL } from "drizzle-orm";
 import { appControl, appNotices, lightUpdates, type Database } from "@deepcode/db";
 import { AGENT_NOTE_MAX, REMOTE_FEATURE_IDS, type ClientControlResponse } from "@deepcode/shared";
 import { z } from "zod";
@@ -21,13 +21,17 @@ export async function readControl(db: Database) {
   return row ?? { id: 1, disabled: [], agentNote: "", testers: [], updatedAt: new Date(0) };
 }
 
+const stillShown = (now: Date) => and(isNull(appNotices.stoppedAt), or(isNull(appNotices.endsAt), gt(appNotices.endsAt, now)));
+
+/** Announcements for everyone and messages for one customer; `answerFor` picks who sees which. */
 export async function shownNotices(db: Database, now = new Date()) {
-  return db
-    .select()
-    .from(appNotices)
-    .where(and(isNull(appNotices.stoppedAt), or(isNull(appNotices.endsAt), gt(appNotices.endsAt, now))))
-    .orderBy(desc(appNotices.createdAt))
-    .limit(MAX_NOTICES);
+  return db.select().from(appNotices).where(stillShown(now)).orderBy(desc(appNotices.createdAt)).limit(200);
+}
+
+/** The app shows one at a time, newest first: a customer's own message goes before the public ones. */
+export function noticesFor<T extends { userId: string | null }>(notices: T[], userId: string | null): T[] {
+  const own = userId === null ? [] : notices.filter((n) => n.userId === userId);
+  return [...own, ...notices.filter((n) => n.userId === null)].slice(0, MAX_NOTICES);
 }
 
 /** The newest update this app may run: testers see both steps, everyone else only their share. */
@@ -57,7 +61,7 @@ export async function readSnapshot(db: Database, now = new Date()): Promise<Cont
 
 export function answerFor(
   snapshot: ControlSnapshot,
-  app: { version: string | null; bucket: number | null; email: string | null },
+  app: { version: string | null; bucket: number | null; email: string | null; userId?: string | null },
 ): ClientControlResponse {
   const mine = snapshot.updates.filter((u) => u.baseVersion === app.version);
   const tester = app.email !== null && snapshot.control.testers.includes(app.email.toLowerCase());
@@ -65,7 +69,7 @@ export function answerFor(
   return {
     disabled: snapshot.control.disabled,
     agentNote: snapshot.control.agentNote,
-    notices: snapshot.notices.map((n) => ({
+    notices: noticesFor(snapshot.notices, app.userId ?? null).map((n) => ({
       id: n.id,
       text: { ar: n.textAr, en: n.textEn },
       tone: n.tone,
@@ -127,13 +131,17 @@ const NoticeSchema = z.object({
     .refine((path) => !path.includes(".."))
     .nullable(),
   days: z.coerce.number().int().min(1).max(90),
+  /** Leave out to show it to everyone. */
+  userId: z.uuid().optional(),
 });
 
 export async function addNotice(db: Database, admin: Admin, input: z.input<typeof NoticeSchema>): Promise<AdminOutcome> {
   const parsed = NoticeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_input" };
-  if ((await shownNotices(db)).length >= MAX_NOTICES) return { ok: false, code: "too_many" };
   const { days, ...values } = parsed.data;
+  const sameReader: SQL = values.userId ? eq(appNotices.userId, values.userId) : isNull(appNotices.userId);
+  const [shown] = await db.select({ n: count() }).from(appNotices).where(and(stillShown(new Date()), sameReader));
+  if (shown!.n >= MAX_NOTICES) return { ok: false, code: "too_many" };
   const [row] = await db
     .insert(appNotices)
     .values({ ...values, endsAt: new Date(Date.now() + days * 86_400_000) })
