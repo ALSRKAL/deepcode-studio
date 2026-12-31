@@ -155,6 +155,13 @@
       "when": 1798600200000,
       "tag": "0021_customer_gift",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798603800000,
+      "tag": "0022_gift_to_claim",
+      "breakpoints": true
     }
   ]
 }

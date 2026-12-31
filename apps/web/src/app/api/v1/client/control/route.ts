@@ -44,7 +44,7 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
   const body = ClientControlResponseSchema.parse(
-    answerFor(state, { version: query.data.v ?? null, bucket: query.data.b ?? null, email, userId }),
+    answerFor(state, { version: query.data.v ?? null, bucket: query.data.b ?? null, email, userId, gifts: query.data.g === "1" }),
   );
   return new Response(JSON.stringify(body), { status: 200, headers });
 }

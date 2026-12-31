@@ -3,6 +3,8 @@
  *
  *   DATABASE_URL=... ADMIN_EMAIL=... node --conditions=@deepcode/source --import tsx scripts/customer-gift.mts show <email>
  *   ... scripts/customer-gift.mts credits <email> <amount> "<reason>"
+ *   ... scripts/customer-gift.mts gift <email> <plan id> <plan days> <days to claim> "<arabic>" "<english>"
+ *                                                                             a window with Claim and Cancel; Claim starts the plan
  *   ... scripts/customer-gift.mts vip <email> on|off                          the crown before the plan name
  *   ... scripts/customer-gift.mts message <email> <days> "<arabic>" "<english>"  only this customer sees it
  *
@@ -33,6 +35,9 @@ try {
     if (!sub) throw new Error("this account has no plan");
     const [amount = "", reason = ""] = rest;
     check(await adjustCredits(db, { id: admin.id }, { subscriptionId: sub.s.id, deltaCredits: Number(amount), reason }));
+  } else if (command === "gift") {
+    const [planId = "", planDays = "", days = "", textAr = "", textEn = ""] = rest;
+    check(await addNotice(db, { id: admin.id }, { textAr, textEn, tone: "info", linkPath: null, days, userId: customer.id, gift: { planId, days: planDays } }));
   } else if (command === "vip") {
     if (rest[0] !== "on" && rest[0] !== "off") throw new Error("use: vip <email> on|off");
     check(await setVip(db, { id: admin.id }, { userId: customer.id, vip: rest[0] === "on" }));
@@ -40,7 +45,7 @@ try {
     const [days = "", textAr = "", textEn = ""] = rest;
     check(await addNotice(db, { id: admin.id }, { textAr, textEn, tone: "info", linkPath: null, days, userId: customer.id }));
   } else if (command !== "show") {
-    throw new Error('use: show | credits | vip | message (see the top of this file)');
+    throw new Error('use: show | credits | gift | vip | message (see the top of this file)');
   }
 
   const after = await latestSubscription(db, customer.id);

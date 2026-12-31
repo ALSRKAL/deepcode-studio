@@ -99,10 +99,11 @@ export type RemoteFeatureId = (typeof REMOTE_FEATURE_IDS)[number];
 
 export const AGENT_NOTE_MAX = 4000;
 
-/** `v` full version, `b` the app's own random number. */
+/** `v` full version, `b` the app's own random number, `g` it can show a gift to claim. */
 export const ClientControlQuerySchema = z.object({
   v: z.string().max(60).regex(/^[0-9A-Za-z.+-]+$/).optional(),
   b: z.coerce.number().int().min(0).max(99).optional(),
+  g: z.literal("1").optional().catch(undefined),
 });
 
 export const ClientControlResponseSchema = z.object({
@@ -115,6 +116,8 @@ export const ClientControlResponseSchema = z.object({
         text: z.object({ ar: z.string(), en: z.string() }),
         tone: z.enum(["info", "warning"]),
         linkPath: z.string().nullable(),
+        /** Shown in the middle of the window with Claim and Cancel. */
+        gift: z.boolean(),
       }),
     )
     .max(5),

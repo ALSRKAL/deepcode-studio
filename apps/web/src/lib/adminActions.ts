@@ -204,6 +204,31 @@ export async function setUserModels(
   return { ok: true };
 }
 
+/** Ends the plan the user has now and starts this one. False when there is no such plan. */
+export async function givePlan(
+  tx: Pick<Database, "select" | "update" | "insert">,
+  input: { userId: string; planId: string; days: number; reference: string },
+): Promise<boolean> {
+  const [plan] = await tx.select().from(plans).where(eq(plans.id, input.planId));
+  if (!plan) return false;
+  const now = new Date();
+  await tx
+    .update(subscriptions)
+    .set({ status: "canceled", updatedAt: now })
+    .where(and(eq(subscriptions.userId, input.userId), inArray(subscriptions.status, ["trialing", "active", "past_due"])));
+  await tx.insert(subscriptions).values({
+    userId: input.userId,
+    planId: plan.id,
+    status: "active",
+    currentPeriodStart: now,
+    expiresAt: new Date(now.getTime() + input.days * 86_400_000),
+    creditsLimit: plan.creditsPerPeriod,
+    billingProvider: "manual",
+    providerSubscriptionId: input.reference,
+  });
+  return true;
+}
+
 export async function assignPlan(
   db: Database,
   admin: { id: string; ip?: string },
@@ -213,38 +238,14 @@ export async function assignPlan(
     .object({ userId: z.string().uuid(), planId: z.string().min(1).max(100), days: z.coerce.number().int().min(1).max(3650).default(30) })
     .safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_input" };
-  const [plan] = await db.select().from(plans).where(eq(plans.id, parsed.data.planId));
-  if (!plan) return { ok: false, code: "unknown_plan" };
-
-  const now = new Date();
-  const expires = new Date(now.getTime() + parsed.data.days * 86_400_000);
-  await db.transaction(async (tx) => {
-    await tx
-      .update(subscriptions)
-      .set({ status: "canceled", updatedAt: now })
-      .where(
-        and(
-          eq(subscriptions.userId, parsed.data.userId),
-          inArray(subscriptions.status, ["trialing", "active", "past_due"]),
-        ),
-      );
-    await tx.insert(subscriptions).values({
-      userId: parsed.data.userId,
-      planId: plan.id,
-      status: "active",
-      currentPeriodStart: now,
-      expiresAt: expires,
-      creditsLimit: plan.creditsPerPeriod,
-      billingProvider: "manual",
-      providerSubscriptionId: `manual-${admin.id.slice(0, 8)}`,
-    });
-  });
+  const given = await db.transaction((tx) => givePlan(tx, { ...parsed.data, reference: `manual-${admin.id.slice(0, 8)}` }));
+  if (!given) return { ok: false, code: "unknown_plan" };
   await audit(db, {
     actorId: admin.id,
     action: "subscription.assign_plan",
     targetType: "user",
     targetId: parsed.data.userId,
-    metadata: { planId: plan.id, days: parsed.data.days },
+    metadata: { planId: parsed.data.planId, days: parsed.data.days },
     ip: admin.ip,
   });
   await invalidateGateway({ userIds: [parsed.data.userId] });

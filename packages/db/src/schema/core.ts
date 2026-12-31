@@ -734,6 +734,10 @@ export const appNotices = pgTable("app_notices", {
   linkPath: text("link_path"),
   /** Only this customer sees it; null for everyone. */
   userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  /** A plan this customer gets by pressing Claim in the app; its days start then. */
+  giftPlanId: text("gift_plan_id").references(() => plans.id),
+  giftDays: integer("gift_days"),
+  claimedAt: ts("claimed_at"),
   endsAt: ts("ends_at"),
   /** Null while shown. */
   stoppedAt: ts("stopped_at"),

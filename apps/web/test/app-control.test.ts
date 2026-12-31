@@ -1,9 +1,9 @@
 /** Remote control: what the app is told, who gets a light update, and the owner's guards. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { appNotices, auditLogs, createDatabase, lightUpdates, users } from "@deepcode/db";
+import { appNotices, auditLogs, createDatabase, latestSubscription, lightUpdates, plans, subscriptions, users } from "@deepcode/db";
 import { REMOTE_FEATURE_IDS } from "@deepcode/shared";
-import { addNotice, answerFor, readSnapshot, setAgentNote, setFeature, setLightUpdate, setTesters, stopNotice } from "../src/lib/appControl";
+import { addNotice, answerFor, claimGift, readSnapshot, setAgentNote, setFeature, setLightUpdate, setTesters, stopNotice } from "../src/lib/appControl";
 import { importLightUpdates } from "../src/lib/lightUpdateImport";
 
 const handle = createDatabase(process.env.DATABASE_URL!);
@@ -139,6 +139,41 @@ describe("announcements and the agent's text", () => {
     expect(await seenBy(customer!.id)).toHaveLength(5);
     await db.delete(appNotices);
     await db.delete(users).where(eq(users.id, customer!.id));
+  });
+
+  it("gives a gift plan once, on Claim, and only to its customer", async () => {
+    const planId = `gift-plan-${Date.now()}`;
+    await db.insert(plans).values({ id: planId, tier: "pro", nameEn: "Pro", nameAr: "احترافي", priceCents: 0, creditsPerPeriod: 4_000_000, rpmLimit: 80, maxConcurrentStreams: 2 });
+    const [customer] = await db.insert(users).values({ email: `claim-${Date.now()}@example.test` }).returning({ id: users.id });
+    const userId = customer!.id;
+    const gift = { textAr: "هدية", textEn: "gift", tone: "info" as const, linkPath: null, days: 30, gift: { planId, days: 30 } };
+    expect(await addNotice(db, admin, gift)).toEqual({ ok: false, code: "invalid_input" }); // never for everyone
+    expect(await addNotice(db, admin, { ...gift, userId, gift: { planId: "none", days: 30 } })).toEqual({ ok: false, code: "unknown_plan" });
+    expect(await addNotice(db, admin, { ...gift, userId })).toEqual({ ok: true });
+
+    // An app without the gift window is not told; nobody has the plan before Claim.
+    expect((await ask({ userId })).notices).toEqual([]);
+    const [shown] = (await ask({ userId, gifts: true })).notices;
+    expect(shown).toMatchObject({ gift: true, text: { en: "gift" } });
+    expect(await latestSubscription(db, userId)).toBeUndefined();
+
+    expect(await claimGift(db, { id: shown!.id, userId: admin.id })).toEqual({ ok: false, code: "not_found" });
+    const presses = await Promise.all([1, 2, 3].map(() => claimGift(db, { id: shown!.id, userId })));
+    expect(presses).toEqual([{ ok: true }, { ok: true }, { ok: true }]);
+    const given = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId));
+    expect(given).toHaveLength(1);
+    expect(given[0]).toMatchObject({ planId, status: "active", creditsLimit: 4_000_000 });
+    expect(Math.round((given[0]!.expiresAt.getTime() - Date.now()) / 86_400_000)).toBe(30);
+    expect((await ask({ userId, gifts: true })).notices).toEqual([]);
+
+    await addNotice(db, admin, { ...gift, userId });
+    const [second] = (await ask({ userId, gifts: true })).notices;
+    await stopNotice(db, admin, { id: second!.id });
+    expect(await claimGift(db, { id: second!.id, userId })).toEqual({ ok: false, code: "ended" });
+
+    await db.delete(appNotices).where(eq(appNotices.userId, userId));
+    await db.delete(users).where(eq(users.id, userId));
+    await db.delete(plans).where(eq(plans.id, planId));
   });
 
   it("keeps the agent's text short, checks tester emails and records every change", async () => {

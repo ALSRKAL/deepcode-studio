@@ -1,9 +1,10 @@
-import { and, count, desc, eq, gt, isNull, or, type SQL } from "drizzle-orm";
-import { appControl, appNotices, lightUpdates, type Database } from "@deepcode/db";
+import { and, count, desc, eq, gt, isNotNull, isNull, or, type SQL } from "drizzle-orm";
+import { appControl, appNotices, lightUpdates, plans, type Database } from "@deepcode/db";
 import { AGENT_NOTE_MAX, REMOTE_FEATURE_IDS, type ClientControlResponse } from "@deepcode/shared";
 import { z } from "zod";
 import { audit } from "./audit";
-import type { AdminOutcome } from "./adminActions";
+import { invalidateGateway } from "./gateway";
+import { givePlan, type AdminOutcome } from "./adminActions";
 
 /**
  * Remote control of the installed app: what is off, announcements, the agent's extra text and
@@ -61,19 +62,22 @@ export async function readSnapshot(db: Database, now = new Date()): Promise<Cont
 
 export function answerFor(
   snapshot: ControlSnapshot,
-  app: { version: string | null; bucket: number | null; email: string | null; userId?: string | null },
+  app: { version: string | null; bucket: number | null; email: string | null; userId?: string | null; gifts?: boolean },
 ): ClientControlResponse {
   const mine = snapshot.updates.filter((u) => u.baseVersion === app.version);
   const tester = app.email !== null && snapshot.control.testers.includes(app.email.toLowerCase());
   const live = chooseLightUpdate(mine, { bucket: app.bucket, tester });
+  // An app that cannot show Claim would show the gift as plain news and let the customer close it.
+  const readable = snapshot.notices.filter((n) => n.giftPlanId === null || app.gifts === true);
   return {
     disabled: snapshot.control.disabled,
     agentNote: snapshot.control.agentNote,
-    notices: noticesFor(snapshot.notices, app.userId ?? null).map((n) => ({
+    notices: noticesFor(readable, app.userId ?? null).map((n) => ({
       id: n.id,
       text: { ar: n.textAr, en: n.textEn },
       tone: n.tone,
       linkPath: n.linkPath,
+      gift: n.giftPlanId !== null,
     })),
     live: live && {
       id: live.id,
@@ -133,21 +137,51 @@ const NoticeSchema = z.object({
   days: z.coerce.number().int().min(1).max(90),
   /** Leave out to show it to everyone. */
   userId: z.uuid().optional(),
-});
+  /** The customer presses Claim in the app and gets this plan for these days. */
+  gift: z.object({ planId: z.string().min(1).max(100), days: z.coerce.number().int().min(1).max(365) }).optional(),
+}).refine((notice) => !notice.gift || notice.userId, { path: ["userId"] });
 
 export async function addNotice(db: Database, admin: Admin, input: z.input<typeof NoticeSchema>): Promise<AdminOutcome> {
   const parsed = NoticeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_input" };
-  const { days, ...values } = parsed.data;
+  const { days, gift, ...values } = parsed.data;
+  if (gift) {
+    const [plan] = await db.select({ id: plans.id }).from(plans).where(eq(plans.id, gift.planId));
+    if (!plan) return { ok: false, code: "unknown_plan" };
+  }
   const sameReader: SQL = values.userId ? eq(appNotices.userId, values.userId) : isNull(appNotices.userId);
   const [shown] = await db.select({ n: count() }).from(appNotices).where(and(stillShown(new Date()), sameReader));
   if (shown!.n >= MAX_NOTICES) return { ok: false, code: "too_many" };
   const [row] = await db
     .insert(appNotices)
-    .values({ ...values, endsAt: new Date(Date.now() + days * 86_400_000) })
+    .values({ ...values, giftPlanId: gift?.planId, giftDays: gift?.days, endsAt: new Date(Date.now() + days * 86_400_000) })
     .returning({ id: appNotices.id });
   await audit(db, { actorId: admin.id, action: "app_notice.add", targetType: "app_notice", targetId: row!.id, ip: admin.ip });
   return { ok: true };
+}
+
+/**
+ * Claim in the app. The first press gives the plan; another press (a lost answer, a second device)
+ * succeeds without giving it again.
+ */
+export async function claimGift(db: Database, input: { id: string; userId: string }): Promise<AdminOutcome> {
+  if (!z.uuid().safeParse(input.id).success) return { ok: false, code: "invalid_input" };
+  const mine = and(eq(appNotices.id, input.id), eq(appNotices.userId, input.userId), isNotNull(appNotices.giftPlanId));
+  const outcome = await db.transaction(async (tx): Promise<AdminOutcome | "again"> => {
+    const [gift] = await tx.select().from(appNotices).where(mine).for("update");
+    if (!gift) return { ok: false, code: "not_found" };
+    if (gift.claimedAt) return "again";
+    const now = new Date();
+    if (gift.stoppedAt || (gift.endsAt && gift.endsAt <= now)) return { ok: false, code: "ended" };
+    await tx.update(appNotices).set({ claimedAt: now, stoppedAt: now }).where(mine);
+    await givePlan(tx, { userId: input.userId, planId: gift.giftPlanId!, days: gift.giftDays!, reference: `gift-${gift.id}` });
+    return { ok: true };
+  });
+  if (outcome === "again") return { ok: true };
+  if (!outcome.ok) return outcome;
+  await audit(db, { actorId: input.userId, action: "app_gift.claim", targetType: "app_notice", targetId: input.id });
+  await invalidateGateway({ userIds: [input.userId] });
+  return outcome;
 }
 
 export async function stopNotice(db: Database, admin: Admin, input: { id: string }): Promise<AdminOutcome> {
