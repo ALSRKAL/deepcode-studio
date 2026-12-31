@@ -2,7 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { isWellFormedVirtualKey, hashVirtualKey } from "@deepcode/shared/node";
 import type { LockReason, PlanTier, SubscriptionStatus } from "@deepcode/shared";
-import { plans, subscriptions, users, virtualApiKeys, type Database } from "@deepcode/db";
+import { ensureFreeSubscription, latestSubscription, usableNow, users, virtualApiKeys, type Database } from "@deepcode/db";
 import { GatewayHttpError } from "./errors.js";
 import type { RedisScripts } from "./redisScripts.js";
 
@@ -37,6 +37,8 @@ export interface AuthSnapshot {
   keyExpiresAt: number | null;
   userId: string;
   userStatus: "active" | "suspended";
+  /** Premium customer; missing in snapshots cached by an older gateway. */
+  vip?: boolean;
   subscription: SubscriptionSnapshot | null;
 }
 
@@ -50,24 +52,20 @@ export function snapshotKey(hash: string): string {
 }
 
 /** Live subscription first (trialing/active/past_due), else the most recent one. */
-async function loadSnapshot(db: Database, keyHash: string): Promise<AuthSnapshot | null> {
+async function loadSnapshot(db: Database, keyHash: string, now: number): Promise<AuthSnapshot | null> {
   const [row] = await db
-    .select({ key: virtualApiKeys, userStatus: users.status })
+    .select({ key: virtualApiKeys, userStatus: users.status, extraModels: users.extraModels, vip: users.isVip })
     .from(virtualApiKeys)
     .innerJoin(users, eq(users.id, virtualApiKeys.userId))
     .where(eq(virtualApiKeys.keyHash, keyHash));
   if (!row) return null;
 
-  const [sub] = await db
-    .select({ s: subscriptions, p: plans })
-    .from(subscriptions)
-    .innerJoin(plans, eq(plans.id, subscriptions.planId))
-    .where(eq(subscriptions.userId, row.key.userId))
-    .orderBy(
-      desc(sql`(${subscriptions.status} in ('trialing', 'active', 'past_due'))`),
-      desc(subscriptions.createdAt),
-    )
-    .limit(1);
+  let sub = await latestSubscription(db, row.key.userId);
+  // No plan or a lapsed subscription: continue on Free instead
+  // of rejecting every request with "expired". Suspended users are handled below.
+  if (row.userStatus === "active" && (!sub || !usableNow(sub, now))) {
+    sub = (await ensureFreeSubscription(db, row.key.userId, now)) ?? sub;
+  }
 
   return {
     keyHash,
@@ -76,6 +74,7 @@ async function loadSnapshot(db: Database, keyHash: string): Promise<AuthSnapshot
     keyExpiresAt: row.key.expiresAt?.getTime() ?? null,
     userId: row.key.userId,
     userStatus: row.userStatus,
+    vip: row.vip,
     subscription: sub
       ? {
           id: sub.s.id,
@@ -91,7 +90,8 @@ async function loadSnapshot(db: Database, keyHash: string): Promise<AuthSnapshot
             nameAr: sub.p.nameAr,
             rpmLimit: sub.p.rpmLimit,
             maxConcurrentStreams: sub.p.maxConcurrentStreams,
-            allowedModels: sub.p.allowedModels,
+            // Plus the models an admin opened for this account (admin user page).
+            allowedModels: [...new Set([...sub.p.allowedModels, ...row.extraModels])],
             maxOutputTokens: sub.p.maxOutputTokens,
             pastDueGraceHours: sub.p.pastDueGraceHours,
             fallbackEnabled: sub.p.fallbackEnabled,
@@ -182,7 +182,7 @@ export class Authenticator {
   }
 
   async #loadAndCache(hash: string): Promise<AuthSnapshot | null> {
-    const snapshot = await loadSnapshot(this.deps.db, hash);
+    const snapshot = await loadSnapshot(this.deps.db, hash, this.deps.now());
     if (!snapshot) {
       await this.deps.redis.set(snapshotKey(hash), NEGATIVE, "EX", NEGATIVE_TTL_SEC);
       return null;
@@ -243,12 +243,32 @@ export function renewUrl(webOrigin: string, reason: LockReason): string {
   return `${webOrigin}/dashboard/billing?reason=${reason}`;
 }
 
-/** Step 4 + 6 as errors. */
+/**
+ * Credits are used up but the period is still running (owner request 2026-12-28): models
+ * that cost credits stop, free ones keep working until the period ends.
+ */
+export function outOfCreditsError(webOrigin: string): GatewayHttpError {
+  const url = renewUrl(webOrigin, "quota_exhausted");
+  return new GatewayHttpError(
+    "quota_exhausted",
+    `لا يكفي رصيدك لهذا النموذج. النماذج المجانية تعمل حتى نهاية خطتك، أو جدّد · Not enough credits for this model. Free models keep working until your plan ends, or renew: ${url}`,
+    { renewUrl: url },
+  );
+}
+
+/** Step 4 + 6 as errors: the account may use models that cost credits. */
 export function assertCanSpend(snapshot: AuthSnapshot, now: number, webOrigin: string): SubscriptionSnapshot {
-  const reason = lockReason(snapshot, now);
-  if (reason === "quota_exhausted") {
-    throw new GatewayHttpError("quota_exhausted", undefined, { renewUrl: renewUrl(webOrigin, reason) });
+  const sub = assertCanUse(snapshot, now, webOrigin);
+  if (remainingCredits(sub) <= 0) {
+    throw new GatewayHttpError("quota_exhausted", undefined, { renewUrl: renewUrl(webOrigin, "quota_exhausted") });
   }
+  return sub;
+}
+
+/** The account and its period are fine; credits are not checked. */
+export function assertCanUse(snapshot: AuthSnapshot, now: number, webOrigin: string): SubscriptionSnapshot {
+  const locked = lockReason(snapshot, now);
+  const reason = locked === "quota_exhausted" ? null : locked;
   if (reason === "suspended") throw new GatewayHttpError("key_revoked", "This account is suspended.");
   if (reason) {
     throw new GatewayHttpError("subscription_expired", undefined, { renewUrl: renewUrl(webOrigin, reason) });

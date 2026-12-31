@@ -21,7 +21,7 @@ function Feedback({ state }: { state: SettingsState }) {
 }
 
 const input =
-  "h-10 rounded-sm border border-border bg-surface px-3 text-[14px] placeholder:text-fg-subtle disabled:opacity-50";
+  "h-11 w-full min-w-0 rounded-sm border border-border bg-surface px-3 text-[14px] placeholder:text-fg-subtle disabled:opacity-50";
 
 export function SettingsClient({
   initialName,
@@ -60,7 +60,7 @@ export function SettingsClient({
           </select>
         </label>
         <Feedback state={profile} />
-        <button type="submit" className="h-9 rounded-sm bg-primary px-4 text-[14px] text-primary-fg font-medium hover:bg-primary-hover justify-self-start">
+        <button type="submit" className="h-11 rounded-sm bg-primary px-4 text-[14px] text-primary-fg font-medium hover:bg-primary-hover justify-self-start">
           {c("save")}
         </button>
       </form>
@@ -68,10 +68,16 @@ export function SettingsClient({
       {hasPassword ? (
       <form action={pwAction} className="grid gap-3 max-w-sm">
         <p className="font-medium">{t("password")}</p>
-        <input name="currentPassword" type="password" placeholder="●●●●●●●●" className={input} required autoComplete="current-password" />
-        <input name="newPassword" type="password" placeholder={t("changePassword")} className={input} required minLength={10} autoComplete="new-password" />
+        <label className="grid gap-1.5 text-[14px]">
+          <span className="text-fg-muted">{t("currentPassword")}</span>
+          <input name="currentPassword" type="password" className={input} required autoComplete="current-password" />
+        </label>
+        <label className="grid gap-1.5 text-[14px]">
+          <span className="text-fg-muted">{t("newPassword")}</span>
+          <input name="newPassword" type="password" className={input} required minLength={10} autoComplete="new-password" />
+        </label>
         <Feedback state={pw} />
-        <button type="submit" className="h-9 rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2 justify-self-start">
+        <button type="submit" className="h-11 rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2 justify-self-start">
           {t("changePassword")}
         </button>
       </form>
@@ -83,9 +89,12 @@ export function SettingsClient({
           <>
             <form action={enableAction} className="flex flex-wrap items-end gap-2">
               {hasPassword ? (
-              <input name="password" type="password" placeholder="●●●●●●●●" className={`${input} min-w-0 grow basis-48`} required autoComplete="current-password" />
+              <label className="grid min-w-0 grow basis-48 gap-1.5 text-[14px]">
+                <span className="text-fg-muted">{t("currentPassword")}</span>
+                <input name="password" type="password" className={input} required autoComplete="current-password" />
+              </label>
             ) : null}
-              <button type="submit" className="h-10 whitespace-nowrap rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2">
+              <button type="submit" className="h-11 whitespace-nowrap rounded-sm border border-border px-4 text-[14px] hover:bg-surface-2">
                 {t("twofaEnable")}
               </button>
             </form>
@@ -105,8 +114,11 @@ export function SettingsClient({
                   {enable.totpSecret ?? enable.totpUri}
                 </LtrIsland>
                 <form action={verifyAction} className="flex flex-wrap items-end gap-2">
-                  <input name="code" inputMode="numeric" pattern="[0-9]*" placeholder={t("twofaCode")} className={`${input} grow font-mono`} required />
-                  <button type="submit" className="h-10 rounded-sm bg-primary px-4 text-[14px] text-primary-fg font-medium hover:bg-primary-hover">
+                  <label className="grid grow gap-1.5 text-[14px]">
+                    <span className="text-fg-muted">{t("twofaCode")}</span>
+                    <input name="code" inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" dir="ltr" className={`${input} font-mono`} required />
+                  </label>
+                  <button type="submit" className="h-11 rounded-sm bg-primary px-4 text-[14px] text-primary-fg font-medium hover:bg-primary-hover">
                     {c("confirm")}
                   </button>
                 </form>
@@ -117,9 +129,12 @@ export function SettingsClient({
         ) : (
           <form action={disableAction} className="flex flex-wrap items-end gap-2">
             {hasPassword ? (
-              <input name="password" type="password" placeholder="●●●●●●●●" className={`${input} min-w-0 grow basis-48`} required autoComplete="current-password" />
+              <label className="grid min-w-0 grow basis-48 gap-1.5 text-[14px]">
+                <span className="text-fg-muted">{t("currentPassword")}</span>
+                <input name="password" type="password" className={input} required autoComplete="current-password" />
+              </label>
             ) : null}
-            <button type="submit" className="h-10 rounded-sm border border-danger/40 px-4 text-[14px] text-danger hover:bg-danger/10">
+            <button type="submit" className="h-11 rounded-sm border border-danger/40 px-4 text-[14px] text-danger hover:bg-danger/10">
               {t("twofaDisable")}
             </button>
             <Feedback state={disable} />
@@ -130,9 +145,12 @@ export function SettingsClient({
       <form action={delAction} className="grid gap-3 max-w-md rounded-lg border border-danger/40 p-4">
         <p className="font-medium text-danger">{t("deleteAccount")}</p>
         <p className="text-[13px] text-fg-muted leading-6">{t("deleteBody")}</p>
-        <input name="confirm" placeholder={t("deleteConfirm")} className={input} required />
+        <label className="grid gap-1.5 text-[14px]">
+          <span className="text-fg-muted">{t("deleteConfirm")}</span>
+          <input name="confirm" dir="ltr" autoComplete="off" className={input} required />
+        </label>
         <Feedback state={del} />
-        <button type="submit" className="h-9 rounded-sm border border-danger/40 px-4 text-[14px] text-danger hover:bg-danger/10 justify-self-start">
+        <button type="submit" className="h-11 rounded-sm border border-danger/40 px-4 text-[14px] text-danger hover:bg-danger/10 justify-self-start">
           {t("deleteAccount")}
         </button>
       </form>

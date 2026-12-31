@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { requireAdmin, clientIp } from "@/lib/guards";
 import { audit } from "@/lib/audit";
 import { saveArchive } from "@/lib/storage";
+import { toSkillArchive } from "@/lib/skillArchive";
 import { canonicalJson, signPayload } from "@/lib/manifest";
 import { invalidateGateway } from "@/lib/gateway";
 
@@ -48,8 +49,8 @@ const SkillUploadSchema = z.object({
 });
 
 /**
- * Skill upload (docs/plan/03 §6.4): the archive is scanned for SKILL.md
- * frontmatter, hashed and stored server-side; publish signs the item.
+ * Skill upload (docs/plan/03 §6.4): a SKILL.md or a tar of its folder is rewritten into
+ * the one form the app reads, hashed and stored server-side; publish signs the item.
  */
 export async function uploadSkillAction(_prev: MarketplaceState, formData: FormData): Promise<MarketplaceState> {
   const admin = await requireAdmin();
@@ -60,28 +61,14 @@ export async function uploadSkillAction(_prev: MarketplaceState, formData: FormD
   if (!(archive instanceof File) || archive.size === 0 || archive.size > 20 * 1024 * 1024) {
     return { error: "archive_required" };
   }
-  const buffer = Buffer.from(await archive.arrayBuffer());
-  const header = buffer.subarray(0, Math.min(buffer.length, 64 * 1024)).toString("utf8");
-  if (!header.includes("name:") || !header.includes("description:")) {
-    return { error: "invalid_skill_md" };
-  }
-  // Executable-format signature check without control-character regexes: ELF
-  // (0x7f ELF), Mach-O (feedface/cafebane/beeffeed variants), PE (MZ), shebangs,
-  // and zip archives (PK..) are flagged for explicit confirmation (§6.4).
-  const head = buffer.subarray(0, Math.min(buffer.length, 8 * 1024 * 1024));
-  const latin = head.toString("latin1");
-  const hasExecutables =
-    latin.startsWith("\x7fELF") ||
-    ["feedface", "cafebane", "beeffeed", "cafecafe"].some((m) => latin.slice(0, 64).includes(m)) ||
-    latin.startsWith("MZ") ||
-    latin.startsWith("#!/bin") ||
-    latin.startsWith("#!/usr/bin") ||
-    (latin.charCodeAt(0) === 0x50 && latin.charCodeAt(1) === 0x4b && latin.charCodeAt(2) === 0x03);
+  const skill = toSkillArchive(Buffer.from(await archive.arrayBuffer()));
+  if (!skill.ok) return { error: skill.error };
+  const { hasExecutables } = skill;
   if (hasExecutables && parsed.data.hasExecutables !== "confirmed") {
     return { error: "executables_need_confirmation" };
   }
 
-  const stored = await saveArchive(buffer);
+  const stored = await saveArchive(skill.tar);
   await db()
     .db.insert(marketplaceSkills)
     .values({

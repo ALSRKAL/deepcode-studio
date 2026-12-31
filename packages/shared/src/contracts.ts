@@ -43,9 +43,25 @@ export const SubscriptionStatusResponseSchema = z.object({
     rpm: z.number().int(),
     allowedModels: z.array(z.string()),
   }),
+  /** Names and one-line descriptions of the listed models, for the app's model menu (2026-12-02). */
+  models: z
+    .array(z.object({ id: z.string(), name: z.string(), description: z.string().nullable(), free: z.boolean() }))
+    .optional(),
+  /** Live per-minute window and parallel streams (2026-12-02); absent from older gateways. */
+  requests: z
+    .object({
+      limit: z.number().int(),
+      used: z.number().int(),
+      /** Seconds until the oldest request in the window drops out (0 when none). */
+      resetsInSec: z.number().int().nonnegative(),
+      streams: z.object({ limit: z.number().int(), running: z.number().int() }),
+    })
+    .optional(),
   lock: z
     .object({ reason: LockReasonSchema, renewUrl: z.string() })
     .nullable(),
+  /** Credits are used up but free models still work (2026-12-28); absent from older gateways. */
+  paidLock: z.object({ renewUrl: z.string() }).nullable().optional(),
   serverTime: isoDate,
 });
 export type SubscriptionStatusResponse = z.infer<typeof SubscriptionStatusResponseSchema>;

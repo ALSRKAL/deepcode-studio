@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { auditLogs, upstreamPoolKeys, upstreamProviders, users, virtualApiKeys } from "@deepcode/db";
-import { addPoolKey, adjustCredits, assignPlan, revokeAllKeys, setUserStatus } from "@/lib/adminActions";
+import { auditLogs, catalogModels, upstreamPoolKeys, upstreamProviders, users, virtualApiKeys } from "@deepcode/db";
+import { addPoolKey, adjustCredits, assignPlan, revokeAllKeys, setUserModels, setUserStatus } from "@/lib/adminActions";
 import { seedWorld } from "./helpers/world.js";
 import { OPENCODE_GO_PROVIDER } from "@deepcode/db";
 
@@ -60,6 +60,25 @@ describe("admin mutations (W-07, W-08)", () => {
     const audits = await world.handle.db.select().from(auditLogs).where(eq(auditLogs.action, "subscription.credit_adjustment"));
     expect(audits.length).toBeGreaterThan(0);
     expect(audits.some((a) => a.metadata && (a.metadata as { deltaCredits?: number }).deltaCredits === 500_000)).toBe(true);
+  });
+
+  it("opens DeepCode models for one account, never a real provider id", async () => {
+    const db = world.handle.db;
+    await db.insert(catalogModels).values({ id: "deepcode-flow", displayName: "DeepCode Flow" }).onConflictDoNothing();
+    const extra = async () => (await db.select({ m: users.extraModels }).from(users).where(eq(users.id, world.user.id)))[0]!.m;
+    expect(await extra()).toEqual([]);
+
+    expect(await setUserModels(db, admin, { userId: world.user.id, models: ["deepcode-flow", "deepcode-flow"] })).toEqual({ ok: true });
+    expect(await extra()).toEqual(["deepcode-flow"]);
+    const audits = await db.select().from(auditLogs).where(eq(auditLogs.action, "user.models"));
+    expect(audits.some((a) => a.targetId === world.user.id)).toBe(true);
+
+    expect((await setUserModels(db, admin, { userId: world.user.id, models: ["deepseek-v4.1-flash"] })).ok).toBe(false);
+    expect((await setUserModels(db, admin, { userId: randomUUID(), models: [] })).ok).toBe(false);
+    expect(await extra()).toEqual(["deepcode-flow"]);
+
+    expect((await setUserModels(db, admin, { userId: world.user.id, models: [] })).ok).toBe(true);
+    expect(await extra()).toEqual([]);
   });
 
   it("adjustment without a reason is rejected", async () => {

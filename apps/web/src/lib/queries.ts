@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
-import { plans, subscriptions, usageDaily, usageLogs } from "@deepcode/db";
+import { ensureFreeSubscription, FREE_PLAN_ID, latestSubscription, usableNow, usageDaily, usageLogs } from "@deepcode/db";
 import { daysLeft, percentUsed, type SubscriptionStatusResponse } from "@deepcode/shared";
 import { db } from "@/lib/db";
 
@@ -7,20 +7,12 @@ import { db } from "@/lib/db";
  * ever stored, so nothing here touches request payloads. */
 
 export async function getSubscriptionStatus(userId: string): Promise<SubscriptionStatusResponse | null> {
-  const [sub] = await db()
-    .db.select({ s: subscriptions, p: plans })
-    .from(subscriptions)
-    .innerJoin(plans, eq(plans.id, subscriptions.planId))
-    .where(and(eq(subscriptions.userId, userId), sql`${subscriptions.status} in ('trialing','active','past_due','canceled')`))
-    .orderBy(
-      sql`(${subscriptions.status} in ('trialing','active','past_due')) desc`,
-      sql`${subscriptions.createdAt} desc`,
-    )
-    .limit(1);
+  // The same rule as the gateway: no usable plan means the permanent Free plan.
+  let sub = await latestSubscription(db().db, userId);
+  if (!sub || !usableNow(sub, Date.now())) sub = (await ensureFreeSubscription(db().db, userId)) ?? sub;
   if (!sub) return null;
   const now = new Date();
   const remaining = Math.max(0, sub.s.creditsLimit - sub.s.creditsUsed);
-  const expired = sub.s.expiresAt.getTime() <= now.getTime();
   return {
     plan: { id: sub.p.id, tier: sub.p.tier, name: { en: sub.p.nameEn, ar: sub.p.nameAr } },
     status: sub.s.status,
@@ -38,7 +30,6 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
     limits: { rpm: sub.p.rpmLimit, allowedModels: sub.p.allowedModels },
     lock: null,
     serverTime: now.toISOString(),
-    ...(expired ? {} : {}),
   };
 }
 
@@ -116,10 +107,12 @@ export function severityOf(status: SubscriptionStatusResponse | null): "ok" | "w
   return "ok";
 }
 
-export function bannerOf(status: SubscriptionStatusResponse | null, _locale?: string): "none" | "warn80" | "warn95" | "expiringSoon" | "paymentFailed" | "expired" | "noSubscription" {
+export function bannerOf(status: SubscriptionStatusResponse | null): "none" | "outOfCredits" | "warn80" | "warn95" | "expiringSoon" | "paymentFailed" | "noSubscription" {
   if (!status) return "noSubscription";
+  // Free has no end and its models use no credits: nothing to warn about.
+  if (status.plan.id === FREE_PLAN_ID) return "none";
   if (status.status === "past_due") return "paymentFailed";
-  if (status.status === "canceled") return "expired";
+  if (status.credits.remaining <= 0) return "outOfCredits";
   if (status.credits.percentUsed >= 95) return "warn95";
   if (status.period.daysLeft <= 3) return "expiringSoon";
   if (status.credits.percentUsed >= 80) return "warn80";

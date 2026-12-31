@@ -1,12 +1,12 @@
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/guards";
 import { bannerOf, getDailyUsage, getRecentRequests, getSubscriptionStatus, severityOf } from "@/lib/queries";
-import { Card, Progress, Num, EmptyState, Badge } from "@/components/ui/primitives";
-import { LineChart, Sparkline } from "@/components/charts";
+import { Card, Progress, Num, Badge } from "@/components/ui/primitives";
+import { LineChart } from "@/components/charts";
 import { LtrIsland } from "@/components/ltr-island";
 import { ButtonLink } from "@/components/ui/button";
 import { eq, count } from "drizzle-orm";
-import { devices } from "@deepcode/db";
+import { devices, FREE_PLAN_ID } from "@deepcode/db";
 import { db } from "@/lib/db";
 
 /** Dashboard overview (docs/plan/03 §5): the IDE HUD, large, plus banners. */
@@ -18,7 +18,7 @@ export default async function DashboardOverviewPage({ params }: { params: Promis
   const usage7 = await getDailyUsage(user.id, 7);
   const recent = await getRecentRequests(user.id, 5);
   const [{ n: deviceCount } = { n: 0 }] = await db().db.select({ n: count() }).from(devices).where(eq(devices.userId, user.id));
-  const onTrial = status?.plan.id === "trial";
+  const onFree = status?.plan.id === FREE_PLAN_ID;
 
   // Daily totals for the sparkline.
   const byDay = new Map<string, number>();
@@ -27,21 +27,21 @@ export default async function DashboardOverviewPage({ params }: { params: Promis
   const todayKey = new Date().toISOString().slice(0, 10);
   const today = byDay.get(todayKey) ?? 0;
 
-  const banner = bannerOf(status, locale);
+  const banner = bannerOf(status);
   const bannerKey: Record<string, string> = {
+    outOfCredits: "outOfCredits",
     warn80: "warn80",
     warn95: "warn95",
     expiringSoon: "expiringSoon",
     paymentFailed: "paymentFailed",
-    expired: "expired",
     noSubscription: "noSubscription",
   };
   const bannerTones: Record<string, string> = {
+    outOfCredits: "border-warning/40 bg-warning/5 text-warning",
     warn80: "border-warning/40 bg-warning/5 text-warning",
     warn95: "border-danger/40 bg-danger/5 text-danger",
     expiringSoon: "border-warning/40 bg-warning/5 text-warning",
     paymentFailed: "border-danger/40 bg-danger/5 text-danger",
-    expired: "border-danger/40 bg-danger/5 text-danger",
     noSubscription: "border-border bg-surface text-fg-muted",
   };
 
@@ -51,12 +51,11 @@ export default async function DashboardOverviewPage({ params }: { params: Promis
 
       {banner !== "none" ? (
         <div role="status" className={`rounded-lg border p-4 text-[14px] ${bannerTones[banner]}`}>
-          {/* A trial is not a subscription: say what ends and what to do next. */}
-          {onTrial && (banner === "expiringSoon" || banner === "expired") ? t(banner === "expired" ? "trialEnded" : "trialEnding") : t(bannerKey[banner]!)}
-          {banner === "noSubscription" || banner === "expired" || banner === "paymentFailed" || onTrial ? (
+          {t(bannerKey[banner]!)}
+          {banner === "noSubscription" || banner === "outOfCredits" || banner === "paymentFailed" ? (
             <div className="mt-3">
-              <ButtonLink href={`/${locale}/pricing`} size="sm" variant={onTrial ? "primary" : "secondary"}>
-                {onTrial ? t("choosePlan") : t("billing")}
+              <ButtonLink href={`/${locale}/pricing`} size="sm">
+                {t("choosePlan")}
               </ButtonLink>
             </div>
           ) : null}
@@ -82,7 +81,18 @@ export default async function DashboardOverviewPage({ params }: { params: Promis
         </Card>
       ) : null}
 
-      {status ? (
+      {status && onFree && status.credits.used === 0 ? (
+        <Card className="flex flex-wrap items-center justify-between gap-x-10 gap-y-4 p-6">
+          <div>
+            <p className="text-fg-subtle text-[13px]">{t("plan")}</p>
+            <p className="text-scale-md font-semibold">{locale === "ar" ? status.plan.name.ar : status.plan.name.en}</p>
+            <p className="mt-1 max-w-2xl text-[14px] leading-7 text-fg-muted">{t("freePlanNote")}</p>
+          </div>
+          <ButtonLink href={`/${locale}/pricing`} variant="secondary">
+            {t("choosePlan")}
+          </ButtonLink>
+        </Card>
+      ) : status ? (
         <Card className="p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-4">
             <div>
@@ -112,29 +122,26 @@ export default async function DashboardOverviewPage({ params }: { params: Promis
         </Card>
       ) : null}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card className="p-6">
+      <Card className="grid gap-6 p-6 md:grid-cols-[14rem_minmax(0,1fr)]">
+        <div>
           <p className="text-fg-subtle text-[13px]">{t("todayUsage")}</p>
           <Num className="text-scale-lg">{today.toLocaleString("en-US")}</Num>
-          <p className="mt-1 text-fg-subtle text-[13px]">{t("last7")}</p>
-          <Sparkline values={spark.length > 1 ? spark : [0, 0]} />
-        </Card>
-        <Card className="p-6">
+          <p className="text-[13px] text-fg-subtle">{t("credits")}</p>
+        </div>
+        <div className="min-w-0">
           <p className="text-fg-subtle text-[13px]">{t("last7")}</p>
           {spark.some((v) => v > 0) ? (
             <LineChart series={spark.map((v, i) => ({ label: `d${i}`, value: v }))} />
           ) : (
-            <p className="mt-6 text-[14px] text-fg-muted">{t("noUsageYet")}</p>
+            <p className="mt-2 text-[14px] text-fg-muted">{t("noUsageYet")}</p>
           )}
-        </Card>
-      </div>
+        </div>
+      </Card>
 
       <Card className="overflow-x-auto" scrollLabel={t("lastRequests")}>
         <p className="px-4 pt-4 text-fg-subtle text-[13px]">{t("lastRequests")}</p>
         {recent.length === 0 ? (
-          <div className="p-6">
-            <EmptyState title={t("lastRequests")} body={t("emptyRequests")} />
-          </div>
+          <p className="px-4 pt-2 pb-5 text-[14px] text-fg-muted">{t("emptyRequests")}</p>
         ) : (
           <table className="mt-2 w-full text-[14px]">
             <thead className="text-fg-subtle text-[13px]">
@@ -165,7 +172,7 @@ export default async function DashboardOverviewPage({ params }: { params: Promis
                   </td>
                   <td className="px-4 py-2">
                     <Badge tone={r.status === "ok" ? "success" : r.status === "client_abort" ? "warning" : "danger"}>
-                      {r.status}
+                      {r.status === "ok" ? t("requestOk") : r.status === "client_abort" ? t("requestStopped") : t("requestFailed")}
                       {r.estimated ? ` · ${t("estimated")}` : ""}
                     </Badge>
                   </td>

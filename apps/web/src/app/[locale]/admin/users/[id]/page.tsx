@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, or } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import {
@@ -12,19 +12,31 @@ import {
 } from "@deepcode/db";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/guards";
-import { Card, Num, Badge } from "@/components/ui/primitives";
-import { AdjustCreditsForm, AssignPlanForm, RevokeAllKeysButton, DeleteUserForm } from "@/components/admin-client";
+import { Card, Progress } from "@/components/ui/primitives";
+import { Fold } from "@/components/admin-ui";
+import { StatusBadge } from "@/components/admin-status";
+import {
+  AdjustCreditsForm,
+  AssignPlanForm,
+  DeleteUserForm,
+  ExtendPlanForm,
+  RevokeAllKeysButton,
+  UserModelsForm,
+  UserStatusButton,
+} from "@/components/admin-client";
+import { ago, shortDate } from "@/lib/ago";
+import { listPlatformModels } from "@/lib/platformModels";
 import { LtrIsland } from "@/components/ltr-island";
 
-/** User detail (docs/plan/03 §6.2): subscription, credit adjustments, keys, devices. */
+/** One customer: what they have, then what you can do about it (docs/plan/08). */
 export default async function AdminUserDetailPage({
   params,
 }: {
   params: Promise<{ locale: string; id: string }>;
 }) {
-  const { id } = await params;
+  const { id, locale } = await params;
   await requireAdmin();
-  const t = await getTranslations("admin");
+  const t = await getTranslations("adminUser");
 
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [user] = await db().db.select().from(users).where(eq(users.id, id));
@@ -34,7 +46,17 @@ export default async function AdminUserDetailPage({
     .db.select({ s: subscriptions, p: plans })
     .from(subscriptions)
     .innerJoin(plans, eq(plans.id, subscriptions.planId))
-    .where(and(eq(subscriptions.userId, id), sql`${subscriptions.status} in ('trialing','active','past_due')`))
+    .where(
+      and(
+        eq(subscriptions.userId, id),
+        // An expired trial/plan is not a live subscription: the user is locked
+        // and the admin must assign a plan, not top up credits (owner 2026-12-07).
+        or(
+          and(inArray(subscriptions.status, ["trialing", "active"]), gt(subscriptions.expiresAt, new Date())),
+          eq(subscriptions.status, "past_due"),
+        ),
+      ),
+    )
     .limit(1);
   const keys = await db()
     .db.select({ id: virtualApiKeys.id, keyPrefix: virtualApiKeys.keyPrefix, last4: virtualApiKeys.last4, kind: virtualApiKeys.kind, status: virtualApiKeys.status })
@@ -55,115 +77,146 @@ export default async function AdminUserDetailPage({
     .where(eq(creditAdjustments.subscriptionId, sub?.s.id ?? "00000000-0000-0000-0000-000000000000"))
     .orderBy(desc(creditAdjustments.createdAt))
     .limit(10);
-  const planIds = (await db().db.select({ id: plans.id }).from(plans)).map((p) => p.id);
+  const planRows = await db().db.select({ id: plans.id, nameEn: plans.nameEn, nameAr: plans.nameAr }).from(plans).orderBy(plans.sortOrder);
+  const planName = (p: { nameEn: string; nameAr: string }) => (locale === "ar" ? p.nameAr : p.nameEn);
+  // Without a live plan the account continues on Free at its next request.
+  const planId = sub?.p.id ?? "free";
+  const modelChoices = (await listPlatformModels(db().db))
+    .filter((m) => m.status === "active" && m.current)
+    .map((m) => ({ id: m.id, name: m.displayName, upstream: m.current!.upstreamModel, inPlan: m.planIds.includes(planId) }));
+
+  const names = new Map(modelChoices.map((m) => [m.id, m.name]));
+  const used = sub ? Number(sub.s.creditsUsed) : 0;
+  const limit = sub ? Number(sub.s.creditsLimit) : 0;
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  const n = (value: number) => value.toLocaleString("en-US");
 
   return (
-    <div className="grid gap-6">
-      <h1 className="text-scale-lg font-semibold">
-        <LtrIsland className="text-scale-md">{user.email}</LtrIsland>
-      </h1>
+    <div className="grid gap-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="grid min-w-0 gap-1.5">
+          <h1 className="min-w-0 break-all text-scale-md font-semibold">
+            <LtrIsland>{user.email}</LtrIsland>
+          </h1>
+          <p className="flex flex-wrap items-center gap-2 text-[14px] text-fg-muted">
+            {user.name ? <bdi>{user.name}</bdi> : null}
+            <span>{t("joined", { when: ago(user.createdAt, locale) })}</span>
+            {user.status === "active" ? null : <StatusBadge status={user.status} />}
+          </p>
+        </div>
+        {user.role !== "admin" ? <UserStatusButton userId={id} status={user.status} /> : null}
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="p-6">
-          <p className="text-fg-subtle text-[13px] mb-2">subscription</p>
-          {sub ? (
-            <div className="grid gap-1 text-[14px]">
-              <span>
-                <LtrIsland className="text-[13px]">{sub.p.id}</LtrIsland> <Badge tone="success">{sub.s.status}</Badge>
-              </span>
-              <span className="text-fg-muted">
-                <Num>{Number(sub.s.creditsUsed).toLocaleString("en-US")}</Num> /{" "}
-                <Num>{Number(sub.s.creditsLimit).toLocaleString("en-US")}</Num> credits
-              </span>
-              <span className="text-fg-muted text-[13px]">
-                expires <Num>{sub.s.expiresAt.toISOString().slice(0, 10)}</Num>
-              </span>
+      <Card className="grid gap-5 p-5" accent>
+        {sub ? (
+          <>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <p className="flex items-center gap-2 text-scale-md font-semibold">
+                {planName(sub.p)} <StatusBadge status={sub.s.status} />
+              </p>
+              <p className="text-[14px] text-fg-muted">{t("ends", { when: ago(sub.s.expiresAt, locale), date: shortDate(sub.s.expiresAt, locale) })}</p>
             </div>
-          ) : (
-            <p className="text-fg-muted">—</p>
-          )}
-          <div className="mt-5 grid gap-4">
-            {sub ? <AdjustCreditsForm subscriptionId={sub.s.id} /> : null}
-            <AssignPlanForm userId={id} planIds={planIds} />
-            <RevokeAllKeysButton userId={id} />
-            {user.role !== "admin" ? <DeleteUserForm userId={id} email={user.email} /> : null}
-          </div>
-        </Card>
+            <div className="grid gap-2">
+              <Progress value={pct} label={t("creditsUsed", { used: n(used), limit: n(limit) })} level={pct >= 95 ? "critical" : pct >= 80 ? "warn" : "ok"} />
+              <p className="tabular text-[14px] text-fg-muted">{t("creditsUsed", { used: n(used), limit: n(limit) })}</p>
+            </div>
+            <div className="grid gap-2 border-t border-border pt-4">
+              <p className="text-[14px] font-medium">{t("extend")}</p>
+              <ExtendPlanForm subscriptionId={sub.s.id} />
+            </div>
+          </>
+        ) : (
+          <p className="text-[15px] leading-7">{t("onFree")}</p>
+        )}
+      </Card>
 
-        <div className="grid gap-6">
-          <Card className="p-6">
-            <p className="text-fg-subtle text-[13px] mb-2">
-              {t("keys")} ({keys.length})
-            </p>
-            <ul className="grid gap-1 text-[13px]">
-              {keys.map((k) => (
-                <li key={k.id}>
-                  <LtrIsland className="text-fg-muted">
-                    {k.keyPrefix}…{k.last4}
-                  </LtrIsland>{" "}
-                  <Badge tone={k.status === "active" ? "success" : "neutral"}>{k.kind}</Badge>
+      <Card>
+        {sub ? (
+          <Fold summary={<span className="text-[15px] font-medium">{t("changeCredits")}</span>}>
+            <AdjustCreditsForm subscriptionId={sub.s.id} />
+            {adjustments.length > 0 ? (
+              <ul className="mt-5 grid gap-1.5 border-t border-border pt-4 text-[13px] text-fg-muted">
+                {adjustments.map((a) => (
+                  <li key={a.id} className="flex flex-wrap gap-x-3">
+                    <bdi dir="ltr" className="tabular font-medium text-fg">
+                      {a.deltaCredits > 0 ? "+" : ""}
+                      {n(Number(a.deltaCredits))}
+                    </bdi>
+                    <bdi>{a.reason}</bdi>
+                    <span>{ago(a.createdAt, locale)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </Fold>
+        ) : null}
+        <Fold open={!sub} summary={<span className="text-[15px] font-medium">{t("changePlan")}</span>}>
+          <p className="mb-3 text-[13px] leading-6 text-fg-muted">{t("changePlanHint")}</p>
+          <AssignPlanForm userId={id} plans={planRows.map((p) => ({ id: p.id, name: planName(p) }))} current={planId} />
+        </Fold>
+        <Fold
+          summary={
+            <span className="text-[15px] font-medium">
+              {t("models")}
+              {user.extraModels.length > 0 ? (
+                <span className="ms-2 text-[13px] font-normal text-fg-muted">
+                  <bdi>{user.extraModels.map((m) => names.get(m) ?? m).join("، ")}</bdi>
+                </span>
+              ) : null}
+            </span>
+          }
+        >
+          <UserModelsForm userId={id} choices={modelChoices} selected={user.extraModels} />
+        </Fold>
+        <Fold summary={<span className="text-[15px] font-medium">{t("devices", { count: deviceRows.length })}</span>}>
+          <ul className="grid gap-1.5 text-[14px]">
+            {deviceRows.map((dv) => (
+              <li key={dv.id} className="flex flex-wrap gap-x-3">
+                <bdi>{dv.name}</bdi>
+                <span className="text-fg-muted" dir="ltr">
+                  {dv.os} {dv.appVersion}
+                </span>
+                {dv.lastSeenAt ? <span className="text-fg-subtle">{ago(dv.lastSeenAt, locale)}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-4 grid gap-1.5 text-[13px]">
+            {keys.map((k) => (
+              <li key={k.id} className="flex items-center gap-2">
+                <LtrIsland className="text-fg-muted">
+                  {k.keyPrefix}…{k.last4}
+                </LtrIsland>
+                {k.status === "active" ? null : <span className="text-fg-subtle">{t("revoked")}</span>}
+              </li>
+            ))}
+          </ul>
+          {keys.some((k) => k.status === "active") ? (
+            <div className="mt-4 grid gap-2 border-t border-border pt-4">
+              <p className="text-[13px] leading-6 text-fg-muted">{t("signOutHint")}</p>
+              <RevokeAllKeysButton userId={id} />
+            </div>
+          ) : null}
+        </Fold>
+        <Fold summary={<span className="text-[15px] font-medium">{t("lastRequests")}</span>}>
+          {recentUsage.length === 0 ? (
+            <p className="text-[14px] text-fg-muted">{t("noRequests")}</p>
+          ) : (
+            <ul className="grid gap-1.5 text-[14px]">
+              {recentUsage.map((r, i) => (
+                <li key={i} className="flex flex-wrap items-baseline gap-x-4">
+                  <bdi dir="ltr">{names.get(r.model) ?? r.model}</bdi>
+                  <span className="tabular text-fg-muted">{t("creditsCount", { count: n(Number(r.credits)) })}</span>
+                  <span className="ms-auto text-[13px] text-fg-subtle">{ago(r.createdAt, locale)}</span>
                 </li>
               ))}
             </ul>
-          </Card>
-          <Card className="p-6">
-            <p className="text-fg-subtle text-[13px] mb-2">
-              {t("devices")} ({deviceRows.length})
-            </p>
-            <ul className="grid gap-1 text-[13px] text-fg-muted">
-              {deviceRows.map((dv) => (
-                <li key={dv.id}>{dv.name}</li>
-              ))}
-            </ul>
-          </Card>
-        </div>
-      </div>
-
-      <Card className="overflow-x-auto">
-        <p className="px-4 pt-4 text-fg-subtle text-[13px]">{t("usage")}</p>
-        <table className="mt-2 w-full text-[14px]">
-          <thead className="text-fg-subtle text-[13px]">
-            <tr>
-              <th className="px-4 py-2 text-start font-medium">{t("when")}</th>
-              <th className="px-4 py-2 text-start font-medium">model</th>
-              <th className="px-4 py-2 text-start font-medium">credits</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recentUsage.map((u, i) => (
-              <tr key={i} className="border-t border-border">
-                <td className="px-4 py-2">
-                  <Num>{u.createdAt.toISOString().slice(0, 16).replace("T", " ")}</Num>
-                </td>
-                <td className="px-4 py-2">
-                  <LtrIsland className="text-[13px]">{u.model}</LtrIsland>
-                </td>
-                <td className="px-4 py-2">
-                  <Num>{Number(u.credits).toLocaleString("en-US")}</Num>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-
-      <Card className="overflow-x-auto">
-        <p className="px-4 pt-4 text-fg-subtle text-[13px]">{t("adjustments")}</p>
-        <table className="mt-2 w-full text-[14px]">
-          <tbody>
-            {adjustments.map((a) => (
-              <tr key={a.id} className="border-t border-border">
-                <td className="px-4 py-2">
-                  <Num>{Number(a.deltaCredits).toLocaleString("en-US")}</Num>
-                </td>
-                <td className="px-4 py-2 text-fg-muted">{a.reason}</td>
-                <td className="px-4 py-2">
-                  <Num>{a.createdAt.toISOString().slice(0, 16).replace("T", " ")}</Num>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          )}
+        </Fold>
+        {user.role !== "admin" ? (
+          <Fold summary={<span className="text-[15px] font-medium text-danger">{t("remove")}</span>}>
+            <DeleteUserForm userId={id} email={user.email} />
+          </Fold>
+        ) : null}
       </Card>
     </div>
   );

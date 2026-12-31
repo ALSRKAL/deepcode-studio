@@ -15,6 +15,7 @@ import { insertPoolKey } from "./poolKeys";
 import { invalidateGateway } from "./gateway";
 import { audit } from "./audit";
 import { deleteUserAccount } from "./accountDeletion";
+import { listPlatformModels } from "./platformModels";
 
 /**
  * Admin mutations (docs/plan/03 §6). Every one is zod-checked, audited, and
@@ -129,6 +130,22 @@ export async function adjustCredits(
   return { ok: true, userId };
 }
 
+/** Premium customer: a crown before the plan name in the app. Changes no limit and no price. */
+export async function setVip(
+  db: Database,
+  admin: { id: string; ip?: string },
+  input: { userId: string; vip: boolean },
+): Promise<AdminOutcome> {
+  const parsed = z.object({ userId: z.string().uuid(), vip: z.boolean() }).safeParse(input);
+  if (!parsed.success) return { ok: false, code: "invalid_input" };
+  const { userId, vip } = parsed.data;
+  const updated = await db.update(users).set({ isVip: vip, updatedAt: new Date() }).where(eq(users.id, userId)).returning({ id: users.id });
+  if (updated.length === 0) return { ok: false, code: "not_found" };
+  await audit(db, { actorId: admin.id, action: vip ? "user.vip_on" : "user.vip_off", targetType: "user", targetId: userId, ip: admin.ip });
+  await invalidateGateway({ userIds: [userId] });
+  return { ok: true };
+}
+
 export async function setUserStatus(
   db: Database,
   admin: { id: string; ip?: string },
@@ -151,6 +168,67 @@ export async function setUserStatus(
   return { ok: true };
 }
 
+/**
+ * Models this account sees on top of its plan. They belong to the user, so they stay
+ * when the trial ends or the plan changes. Usage still spends the account's credits.
+ */
+export async function setUserModels(
+  db: Database,
+  admin: { id: string; ip?: string },
+  input: { userId: string; models: string[] },
+): Promise<AdminOutcome> {
+  const parsed = z
+    .object({ userId: z.string().uuid(), models: z.array(z.string().min(1).max(200)).max(100) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, code: "invalid_input" };
+  const models = [...new Set(parsed.data.models)];
+  // Only DeepCode names: a real provider id must never reach a user's model list.
+  const known = new Set((await listPlatformModels(db)).map((m) => m.id));
+  if (models.some((id) => !known.has(id))) return { ok: false, code: "invalid_input" };
+
+  const updated = await db
+    .update(users)
+    .set({ extraModels: models, updatedAt: new Date() })
+    .where(eq(users.id, parsed.data.userId))
+    .returning({ id: users.id });
+  if (updated.length === 0) return { ok: false, code: "not_found" };
+  await audit(db, {
+    actorId: admin.id,
+    action: "user.models",
+    targetType: "user",
+    targetId: parsed.data.userId,
+    metadata: { models },
+    ip: admin.ip,
+  });
+  await invalidateGateway({ userIds: [parsed.data.userId] });
+  return { ok: true };
+}
+
+/** Ends the plan the user has now and starts this one. False when there is no such plan. */
+export async function givePlan(
+  tx: Pick<Database, "select" | "update" | "insert">,
+  input: { userId: string; planId: string; days: number; reference: string },
+): Promise<boolean> {
+  const [plan] = await tx.select().from(plans).where(eq(plans.id, input.planId));
+  if (!plan) return false;
+  const now = new Date();
+  await tx
+    .update(subscriptions)
+    .set({ status: "canceled", updatedAt: now })
+    .where(and(eq(subscriptions.userId, input.userId), inArray(subscriptions.status, ["trialing", "active", "past_due"])));
+  await tx.insert(subscriptions).values({
+    userId: input.userId,
+    planId: plan.id,
+    status: "active",
+    currentPeriodStart: now,
+    expiresAt: new Date(now.getTime() + input.days * 86_400_000),
+    creditsLimit: plan.creditsPerPeriod,
+    billingProvider: "manual",
+    providerSubscriptionId: input.reference,
+  });
+  return true;
+}
+
 export async function assignPlan(
   db: Database,
   admin: { id: string; ip?: string },
@@ -160,41 +238,48 @@ export async function assignPlan(
     .object({ userId: z.string().uuid(), planId: z.string().min(1).max(100), days: z.coerce.number().int().min(1).max(3650).default(30) })
     .safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_input" };
-  const [plan] = await db.select().from(plans).where(eq(plans.id, parsed.data.planId));
-  if (!plan) return { ok: false, code: "unknown_plan" };
-
-  const now = new Date();
-  const expires = new Date(now.getTime() + parsed.data.days * 86_400_000);
-  await db.transaction(async (tx) => {
-    await tx
-      .update(subscriptions)
-      .set({ status: "canceled", updatedAt: now })
-      .where(
-        and(
-          eq(subscriptions.userId, parsed.data.userId),
-          inArray(subscriptions.status, ["trialing", "active", "past_due"]),
-        ),
-      );
-    await tx.insert(subscriptions).values({
-      userId: parsed.data.userId,
-      planId: plan.id,
-      status: "active",
-      currentPeriodStart: now,
-      expiresAt: expires,
-      creditsLimit: plan.creditsPerPeriod,
-      billingProvider: "manual",
-      providerSubscriptionId: `manual-${admin.id.slice(0, 8)}`,
-    });
-  });
+  const given = await db.transaction((tx) => givePlan(tx, { ...parsed.data, reference: `manual-${admin.id.slice(0, 8)}` }));
+  if (!given) return { ok: false, code: "unknown_plan" };
   await audit(db, {
     actorId: admin.id,
     action: "subscription.assign_plan",
     targetType: "user",
     targetId: parsed.data.userId,
-    metadata: { planId: plan.id, days: parsed.data.days },
+    metadata: { planId: parsed.data.planId, days: parsed.data.days },
     ip: admin.ip,
   });
   await invalidateGateway({ userIds: [parsed.data.userId] });
+  return { ok: true };
+}
+
+/** More days on the plan the user has now; credits stay as they are. */
+export async function extendPlan(
+  db: Database,
+  admin: { id: string; ip?: string },
+  input: { subscriptionId: string; days: number },
+): Promise<AdminOutcome> {
+  const parsed = z.object({ subscriptionId: z.string().uuid(), days: z.coerce.number().int().min(1).max(365) }).safeParse(input);
+  if (!parsed.success) return { ok: false, code: "invalid_input" };
+  const [sub] = await db
+    .update(subscriptions)
+    .set({
+      expiresAt: sql`greatest(${subscriptions.expiresAt}, now()) + make_interval(days => ${parsed.data.days})`,
+      // The end moved, so the reminder is due again before the new one.
+      remindedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(subscriptions.id, parsed.data.subscriptionId), inArray(subscriptions.status, ["trialing", "active", "past_due"])))
+    .returning({ userId: subscriptions.userId });
+  if (!sub) return { ok: false, code: "not_found" };
+  await audit(db, {
+    actorId: admin.id,
+    action: "subscription.extend",
+    targetType: "user",
+    targetId: sub.userId,
+    metadata: { days: parsed.data.days },
+    ip: admin.ip,
+  });
+  await invalidateGateway({ userIds: [sub.userId] });
   return { ok: true };
 }
 

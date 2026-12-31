@@ -112,9 +112,9 @@ try {
   const production = process.env.SEED_PRODUCTION === "1";
   const INR_PLACEHOLDER_PRICES: Record<string, number> = {
     free: 0,
-    "starter-monthly": 49_900,
-    "pro-monthly": 149_900,
-    "team-monthly": 399_900,
+    "starter-monthly": 34_900,
+    "pro-monthly": 89_900,
+    "team-monthly": 199_900,
   };
   for (const base of PLACEHOLDER_PLANS) {
     const plan = production

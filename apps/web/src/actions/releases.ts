@@ -7,7 +7,8 @@ import { releases } from "@deepcode/db";
 import { db } from "@/lib/db";
 import { requireAdmin, clientIp } from "@/lib/guards";
 import { audit } from "@/lib/audit";
-import { DEFAULT_DESKTOP_RELEASE_REPO, ReleaseImportError, fetchGithubRelease } from "@/lib/releaseImport";
+import { ReleaseImportError } from "@/lib/releaseImport";
+import { publishGithubRelease } from "@/lib/releasePublish";
 
 export interface ReleaseState {
   error?: string;
@@ -71,34 +72,22 @@ export async function importGithubReleaseAction(_prev: ReleaseState, formData: F
     })
     .safeParse({ tag: formData.get("tag") ?? "", channel: formData.get("channel") ?? "stable" });
   if (!parsed.success) return { error: "invalid_input" };
-  const repo = process.env.DESKTOP_RELEASE_REPO || DEFAULT_DESKTOP_RELEASE_REPO;
-  let imported: Awaited<ReturnType<typeof fetchGithubRelease>>;
+  let imported: Awaited<ReturnType<typeof publishGithubRelease>>;
   try {
-    imported = await fetchGithubRelease(repo, parsed.data.tag || null);
+    imported = await publishGithubRelease(db().db, { tag: parsed.data.tag || null, channel: parsed.data.channel });
   } catch (err) {
     return { error: err instanceof ReleaseImportError ? `import_${err.code}` : "import_github_error" };
-  }
-  const now = new Date();
-  for (const b of imported.builds) {
-    await db()
-      .db.insert(releases)
-      .values({ ...b, channel: parsed.data.channel, publishedAt: now })
-      .onConflictDoUpdate({
-        target: [releases.version, releases.channel, releases.platform, releases.arch, releases.fileKind],
-        set: { url: b.url, sha256: b.sha256, sizeBytes: b.sizeBytes, publishedAt: now },
-      });
   }
   await audit(db().db, {
     actorId: admin.id,
     action: "release.import",
     targetType: "release",
     targetId: `${imported.tag}-${parsed.data.channel}`,
-    metadata: { repo, files: imported.builds.length },
+    metadata: { repo: imported.repo, files: imported.files },
     ip: await clientIp(),
   });
-  revalidatePath("/admin/releases");
-  revalidatePath("/download");
-  return { ok: true, imported: imported.builds.length, tag: imported.tag };
+  revalidatePath("/", "layout");
+  return { ok: true, imported: imported.files, tag: imported.tag };
 }
 
 export async function publishReleaseAction(_prev: ReleaseState, formData: FormData): Promise<ReleaseState> {

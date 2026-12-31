@@ -59,7 +59,8 @@ export class MockUpstream {
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", async () => {
         const text = Buffer.concat(chunks).toString("utf8");
-        const body = text ? JSON.parse(text) : {};
+        const isJson = !req.headers["content-type"]?.startsWith("multipart/");
+        const body = !isJson ? text : text ? JSON.parse(text) : {};
         const auth = req.headers.authorization;
         const secret =
           (auth?.startsWith("Bearer ") ? auth.slice(7) : undefined) ??

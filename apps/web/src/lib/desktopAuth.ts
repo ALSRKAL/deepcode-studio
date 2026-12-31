@@ -1,12 +1,12 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   desktopAuthCodes,
   devices,
-  plans,
-  subscriptions,
+  latestSubscription,
   users,
   virtualApiKeys,
+  usableNow,
   type Database,
 } from "@deepcode/db";
 import { generateVirtualKey, hashVirtualKey, virtualKeyDisplayParts } from "@deepcode/shared/node/keys";
@@ -61,7 +61,11 @@ function pkceChallenge(verifier: string): string {
  */
 export async function exchangeDesktopCode(
   handle: Database,
-  input: { code: string; codeVerifier: string; device: { name: string; os: string; appVersion?: string } },
+  input: {
+    code: string;
+    codeVerifier: string;
+    device: { name: string; os: string; appVersion?: string; fingerprint?: string };
+  },
 ): Promise<ExchangeResult> {
   return handle.transaction(async (tx) => {
     const hash = codeHash(input.code);
@@ -98,18 +102,9 @@ export async function exchangeDesktopCode(
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`device:${user.id}`}, 0))`);
 
     // Device limit from the live plan (docs/plan/03 §4.1 step 4).
-    const [sub] = await tx
-      .select({ s: subscriptions, p: plans })
-      .from(subscriptions)
-      .innerJoin(plans, eq(plans.id, subscriptions.planId))
-      .where(
-        and(
-          eq(subscriptions.userId, user.id),
-          inArray(subscriptions.status, ["trialing", "active", "past_due"]),
-        ),
-      )
-      .orderBy(sql`(${subscriptions.status} in ('trialing','active','past_due')) desc`, sql`${subscriptions.createdAt} desc`)
-      .limit(1);
+    const latest = await latestSubscription(tx as unknown as Database, user.id);
+    const sub = latest && usableNow(latest, Date.now()) ? latest : undefined;
+
     const maxDevices = sub?.p.maxDevices ?? 1;
     const countRows = await tx
       .select({ count: sql<number>`count(*)::int` })
@@ -121,7 +116,14 @@ export async function exchangeDesktopCode(
 
     const [device] = await tx
       .insert(devices)
-      .values({ userId: user.id, name: input.device.name, os: input.device.os, appVersion: input.device.appVersion ?? null, lastSeenAt: new Date() })
+      .values({
+        userId: user.id,
+        name: input.device.name,
+        os: input.device.os,
+        appVersion: input.device.appVersion ?? null,
+        fingerprint: input.device.fingerprint ?? null,
+        lastSeenAt: new Date(),
+      })
       .returning();
     const apiKey = generateVirtualKey();
     await tx.insert(virtualApiKeys).values({

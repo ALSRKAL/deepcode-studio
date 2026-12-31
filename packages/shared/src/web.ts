@@ -26,6 +26,8 @@ export const DesktopExchangeRequestSchema = z.object({
     name: z.string().min(1).max(100),
     os: z.string().min(1).max(50),
     app_version: z.string().max(50).optional(),
+    /** SHA-256 hex of the OS machine id (desktop >= v0.1.19); one free trial per computer. */
+    fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   }),
 });
 export type DesktopExchangeRequest = z.infer<typeof DesktopExchangeRequestSchema>;
@@ -76,6 +78,63 @@ export const ClientConfigsResponseSchema = z.object({
   notices: z.array(ClientNoticesSchema).max(10),
 });
 export type ClientConfigsResponse = z.infer<typeof ClientConfigsResponseSchema>;
+
+// ---- Remote control of the installed app (GET /api/v1/client/control) ----------
+// Mirrored by apps/desktop/packages/shared/src/remote-control.ts.
+
+/** What the owner can switch off for everyone. Unknown ids are ignored by the app. */
+export const REMOTE_FEATURE_IDS = [
+  "browser-use",
+  "computer-use",
+  "voice-input",
+  "documents",
+  "spreadsheets",
+  "presentations",
+  "pdf",
+  "visualize",
+  "android-emulator",
+  "ios-simulator",
+] as const;
+export type RemoteFeatureId = (typeof REMOTE_FEATURE_IDS)[number];
+
+export const AGENT_NOTE_MAX = 4000;
+
+/** `v` full version, `b` the app's own random number, `g` it can show a gift to claim. */
+export const ClientControlQuerySchema = z.object({
+  v: z.string().max(60).regex(/^[0-9A-Za-z.+-]+$/).optional(),
+  b: z.coerce.number().int().min(0).max(99).optional(),
+  g: z.literal("1").optional().catch(undefined),
+});
+
+export const ClientControlResponseSchema = z.object({
+  disabled: z.array(z.string()),
+  agentNote: z.string().max(AGENT_NOTE_MAX),
+  notices: z
+    .array(
+      z.object({
+        id: z.string(),
+        text: z.object({ ar: z.string(), en: z.string() }),
+        tone: z.enum(["info", "warning"]),
+        linkPath: z.string().nullable(),
+        /** Shown in the middle of the window with Claim and Cancel. */
+        gift: z.boolean(),
+      }),
+    )
+    .max(5),
+  /** The light update this app should run, if any. */
+  live: z
+    .object({
+      id: z.string(),
+      sequence: z.number().int(),
+      manifestUrl: z.url(),
+      signatureUrl: z.url(),
+      archiveUrl: z.url(),
+    })
+    .nullable(),
+  /** Light updates of this full version that must not run any more. */
+  stopped: z.array(z.string()),
+});
+export type ClientControlResponse = z.infer<typeof ClientControlResponseSchema>;
 
 // ---- Releases manifest (electron-updater UpdateInfo, served as YAML) ----------
 

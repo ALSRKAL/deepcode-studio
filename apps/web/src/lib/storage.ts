@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { env } from "./env";
 
 /**
@@ -23,10 +23,10 @@ function safeJoin(relative: string): string {
 }
 
 export async function saveArchive(data: Buffer): Promise<{ relativePath: string; sha256: string; size: number }> {
-  const root = storageRoot();
-  await mkdir(root, { recursive: true });
   const relativePath = `skills/${createHash("sha256").update(data).digest("hex")}.tar`;
-  await writeFile(safeJoin(relativePath), data, { mode: 0o600 });
+  const path = safeJoin(relativePath);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, data, { mode: 0o600 });
   return { relativePath, sha256: createHash("sha256").update(data).digest("hex"), size: data.length };
 }
 

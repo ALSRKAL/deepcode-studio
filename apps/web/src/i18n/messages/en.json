@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "title": "DeepCode Studio — the AI coding IDE in Arabic and English",
-    "description": "An AI coding agent that reads your repo, edits files as reviewable diffs and runs your tests. Native Arabic and English, top open models, plans in rupees. Free for 24 hours."
+    "title": "DeepCode Studio — the AI coding agent that speaks Arabic",
+    "description": "Reads your repo, writes reviewable diffs and runs your tests. Native Arabic and English, OpenCode Go models, on Windows, macOS and Linux."
   },
   "nav": {
     "product": "Product",
@@ -14,7 +14,12 @@
     "signIn": "Sign in",
     "signUp": "Sign up",
     "signOut": "Sign out",
-    "language": "Language"
+    "language": "Language",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "skipToContent": "Skip to content",
+    "support": "Support",
+    "primary": "Primary"
   },
   "footer": {
     "legal": "Legal",
@@ -22,7 +27,15 @@
     "privacy": "Privacy",
     "acceptableUse": "Acceptable use",
     "licenses": "Open-source licenses",
-    "basedOn": "Based on ZCodium (Apache-2.0)."
+    "basedOn": "Based on ZCodium (Apache-2.0).",
+    "resources": "Resources",
+    "support": "Support",
+    "security": "Security",
+    "contact": "Contact",
+    "status": "Status",
+    "docs": "Docs",
+    "github": "GitHub",
+    "tagline": "An AI coding agent for Arabic and English, on Windows, macOS and Linux."
   },
   "landing": {
     "heroTitle": "An IDE fluent in Arabic and in code.",
@@ -46,24 +59,24 @@
   "faq": {
     "credit": "What counts as a credit?",
     "creditBody": "A credit equals the list price of the model you used: input and output tokens are converted to credits at each model's per-million price. Details live in the model price table.",
-    "limit": "What happens at the limit?",
-    "limitBody": "New requests stop and a renewal dialog appears inside the app. Nothing is auto-charged and an in-flight answer is never cut.",
+    "limit": "What happens when my credits run out?",
+    "limitBody": "Only the paid models stop. The free ones keep working until your plan ends. Nothing is charged automatically, and an answer that has started is not cut off.",
     "byok": "Can I use my own keys?",
     "byokBody": "Yes. A custom-providers section is available under Advanced settings and keeps working even while a subscription is inactive.",
     "data": "How is my data handled?",
-    "dataBody": "We never store request or response content; only token counts, for metering. App credentials are encrypted on your device.",
+    "dataBody": "We do not store your requests or the answers, only token counts for your balance. The company that provides the free models may use their conversations to improve its models, so do not send anything secret with them. App credentials are encrypted on your device.",
     "refund": "What is the refund policy?",
-    "refundBody": "Cancel any time and access continues until the end of the paid period. Full terms live on the terms page.",
+    "refundBody": "Cancel any time and access continues until the end of the paid period. Refund requests are reviewed case by case; the terms page has the full policy.",
     "os": "Which operating systems are supported?",
-    "osBody": "Windows 10/11, macOS 12+, and Linux (AppImage and deb) on x64 and arm64.",
+    "osBody": "Windows 10/11, macOS 12+ (Intel or Apple Silicon), and Linux AppImage/deb/rpm on x64 and arm64.",
     "offline": "Does the app work offline?",
     "offlineBody": "Editing and reviewing always work locally; cloud models need a connection, and you can wire a local provider.",
     "zcode": "What is the relation to ZCode?",
-    "zcodeBody": "The app is built on ZCodium, an open-source fork under Apache-2.0, with a full identity and Arabic-interface redesign."
+    "zcodeBody": "The app is built on ZCodium, an Apache-2.0 open-source fork, with a full DeepCode identity and Arabic interface."
   },
   "pricing": {
-    "title": "Simple plans, transparent metering",
-    "sub": "Pay for what you actually use: every plan gives you monthly credits, charged by model price and tokens, with no automatic charge when they run out.",
+    "title": "Clear plans, no surprises",
+    "sub": "Every plan gives you a monthly balance for the paid models, plus the free ones. Nothing is charged automatically when it runs out.",
     "monthly": "Monthly",
     "credits": "credits",
     "creditsPerPeriod": "credits per period",
@@ -76,12 +89,58 @@
     "choose": "Choose plan",
     "current": "Your current plan",
     "recommended": "Recommended",
-    "transparencyTitle": "How credits are calculated",
-    "transparencyBody": "Each model has a credit price per million tokens (see the table): fast models cost fewer credits, the strongest models more. When credits run out, requests stop and nothing is auto-charged.",
+    "transparencyBody": "Each paid model has a price in credits per million tokens, listed in the table. Free models use no credits. When your balance runs out only the paid models stop, and nothing is charged automatically.",
     "perModelPrices": "Model price table",
     "startFree": "Start free",
-    "trialOfferTitle": "Limited-time offer:",
-    "trialOfferBody": "every new account gets 24 hours free on <model>DeepCode Default (DeepSeek V4.1 Flash)</model>. No card needed; pick a plan when the trial ends."
+    "compareTitle": "Compare plans",
+    "compareSub": "Every plan includes the desktop app, Arabic and English, and the same gateway.",
+    "feature": "Feature",
+    "allPlans": "See all plans",
+    "modelsMore": "+{count} more",
+    "devicesCount": "{count, plural, one {# device} other {# devices}}",
+    "modelsCount": "{count, plural, one {# model} other {# models}}",
+    "rpmCount": "{count, plural, one {# request/min} other {# requests/min}}",
+    "concurrencyCount": "{count, plural, one {# concurrent request} other {# concurrent requests}}",
+    "modelPricesTitle": "Model credit prices",
+    "modelPricesSub": "Credits are charged per million tokens at each model's listed price.",
+    "model": "Model",
+    "input": "Input",
+    "output": "Output",
+    "cached": "Cached input",
+    "perMillion": "per 1M tokens",
+    "taxNote": "Prices are in Indian rupees. Taxes may apply at checkout.",
+    "cancelNote": "Cancel anytime. Access continues until the end of the paid period.",
+    "empty": "No public plans are available right now.",
+    "plan": "Plan",
+    "priceCountry": "Prices for",
+    "convertedNote": "Approximate price in your currency. Payment is currently in Indian rupees over UPI.",
+    "chargedInInr": "Charged as {price}",
+    "regions": {
+      "IN": "India (INR)",
+      "SA": "Saudi Arabia (SAR)",
+      "YE": "Yemen (YER)",
+      "WORLD": "Rest of the world (USD)"
+    },
+    "freeModel": "Free",
+    "creditsMonthly": "credits each month",
+    "howTitle": "How credits work",
+    "how": {
+      "credits": {
+        "title": "What uses credits?",
+        "body": "Only the paid models, by the number of tokens in each request. The free models use none."
+      },
+      "runOut": {
+        "title": "If credits run out?",
+        "body": "The paid models stop, and you keep working with the free ones until your plan ends."
+      },
+      "renew": {
+        "title": "Does a plan renew by itself?",
+        "body": "No. You pay once for each period, and we never take a payment automatically."
+      }
+    },
+    "freeTitle": "No subscription?",
+    "freeBody": "Every account can use {models} for free, with no card and no end date.",
+    "freeCta": "Create an account"
   },
   "download": {
     "title": "Download DeepCode Studio",
@@ -98,7 +157,30 @@
     "installWin": "Windows — paste in PowerShell",
     "installUnix": "macOS and Linux — paste in Terminal",
     "copy": "Copy",
-    "installNote": "Prefer a normal download? Use the buttons below; Windows may show a SmartScreen notice (More info → Run anyway) because the installer is not code-signed yet."
+    "installNote": "Prefer a normal download? Use the buttons at the top; Windows may show a SmartScreen notice (More info → Run anyway) because the installer is not code-signed yet.",
+    "recommended": "Recommended for your device",
+    "chooseBuild": "Choose a build",
+    "windows": "Windows",
+    "macos": "macOS",
+    "linux": "Linux",
+    "intel": "Intel",
+    "appleSilicon": "Apple Silicon",
+    "arm64": "ARM64",
+    "x64": "x64",
+    "latest": "Latest",
+    "channelStable": "Stable",
+    "checksum": "SHA-256 checksum",
+    "verifyChecksum": "Verify the download",
+    "verifyBody": "Compare this SHA-256 with the file you downloaded. On macOS and Linux run shasum -a 256 followed by the file name.",
+    "requirementsTitle": "System requirements",
+    "requirementsBody": "Windows 10/11, macOS 12+ (Intel or Apple Silicon), or a modern 64-bit Linux with AppImage/deb/rpm. 4 GB RAM minimum, 8 GB recommended.",
+    "unsignedTitle": "Unsigned installer",
+    "unsignedBody": "The installer is not code-signed yet. Windows may show SmartScreen (More info → Run anyway); macOS may ask you to open it from System Settings → Privacy & Security.",
+    "releaseNotes": "Release notes",
+    "mobileNote": "DeepCode Studio is a desktop app. Open this page on your computer to download it.",
+    "copyChecksum": "Copy checksum",
+    "allBuilds": "All builds",
+    "os": "OS"
   },
   "auth": {
     "signInTitle": "Sign in",
@@ -129,7 +211,10 @@
       "weak_password": "Password too short — at least 10 characters.",
       "oauth": "Google sign-in failed. Please try again.",
       "invalid_code": "The code is wrong or has expired.",
-      "expired_challenge": "Verification timed out. Sign in again."
+      "expired_challenge": "Verification timed out. Sign in again.",
+      "invalid_token": "This reset link is invalid or expired.",
+      "password_mismatch": "The passwords do not match.",
+      "consent_required": "Please accept the Terms and Privacy Policy."
     },
     "google": "Continue with Google",
     "or": "or",
@@ -139,7 +224,29 @@
     "twoFactorTrust": "Trust this device for 30 days",
     "twoFactorSubmit": "Verify and sign in",
     "twoFactorBack": "Back to sign in",
-    "trialNote": "Includes a free 24-hour trial — limited-time offer."
+    "resetTitle": "Choose a new password",
+    "resetBody": "Enter a new password for your account.",
+    "newPassword": "New password",
+    "resetSubmit": "Set new password",
+    "resetSuccess": "Password updated. Sign in with your new password.",
+    "consent": "I agree to the Terms of Service and Privacy Policy.",
+    "consentRequired": "Please accept the Terms and Privacy Policy.",
+    "passwordHint": "At least 10 characters.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "backToSignIn": "Back to sign in",
+    "verifyResendSent": "Verification email sent. Check your inbox.",
+    "verifyHelp": "Didn't get the email? Enter your address and resend it.",
+    "resendEmail": "Email",
+    "resendSubmit": "Resend verification email",
+    "signInInstead": "Sign in instead",
+    "resetInvalid": "This reset link is invalid or expired. Request a new one.",
+    "resetMismatch": "The passwords do not match.",
+    "consentPrefix": "I agree to the",
+    "terms": "Terms of Service",
+    "and": "and",
+    "privacy": "Privacy Policy",
+    "freeNote": "You start with the free models: no card, no end date."
   },
   "desktop": {
     "consentTitle": "Connect the app to your account",
@@ -171,11 +278,10 @@
     "todayUsage": "Today's usage",
     "last7": "Last 7 days",
     "lastRequests": "Recent requests",
-    "warn80": "You used 80% of your credits — consider renewing soon.",
-    "warn95": "Your credits are almost gone — renew now to avoid a stop.",
+    "warn80": "You have used 80% of your credits.",
+    "warn95": "Your credits are almost gone. After that only the free models work.",
     "expiringSoon": "Your subscription ends within 3 days or less.",
     "paymentFailed": "The last payment failed — update your payment method to restore access.",
-    "expired": "Your subscription expired — renew to restore access.",
     "noSubscription": "No active subscription. Pick a plan to get started.",
     "time": "Time",
     "model": "Model",
@@ -184,15 +290,19 @@
     "status": "Status",
     "duration": "Duration",
     "emptyRequests": "No requests yet. Your first request from the app will show up here.",
-    "trialEnding": "Your free trial ends soon. Choose a plan to keep working without interruption.",
-    "trialEnded": "Your free trial has ended. Choose a plan to continue.",
     "choosePlan": "View plans",
     "getStartedTitle": "Get started in three steps",
     "getStarted1": "Download DeepCode Studio for Windows, macOS or Linux.",
     "getStarted2": "Open the app and press Sign in: it opens this site to connect your account.",
     "getStarted3": "Open a project folder and ask the agent for your first change.",
     "downloadApp": "Download the app",
-    "noUsageYet": "No usage yet. Your requests from the app will appear here."
+    "noUsageYet": "No usage yet. Your requests from the app will appear here.",
+    "estimated": "estimated",
+    "outOfCredits": "Your credits have run out, so the paid models have stopped. The free models keep working until your plan ends.",
+    "requestOk": "Done",
+    "requestStopped": "Stopped by you",
+    "requestFailed": "Failed",
+    "freePlanNote": "The free models use no credits and do not end. A paid plan adds the stronger models and monthly credits."
   },
   "usage": {
     "title": "Usage",
@@ -236,7 +346,8 @@
       "max_keys": "You reached your plan's key limit.",
       "not_found": "Key not found.",
       "invalid_request": "Invalid request."
-    }
+    },
+    "count": "{used} of {max} used"
   },
   "devices": {
     "title": "Devices",
@@ -288,7 +399,9 @@
     "saved": "Saved",
     "cancel": "Cancel",
     "twofaEnabledNotice": "Two-factor authentication is on. Keep the authenticator app on your phone.",
-    "twofaDisabledNotice": "Two-factor authentication is off."
+    "twofaDisabledNotice": "Two-factor authentication is off.",
+    "currentPassword": "Current password",
+    "newPassword": "New password (at least 10 characters)"
   },
   "admin": {
     "title": "Admin",
@@ -305,7 +418,7 @@
     "keyLabel": "Label",
     "keyValue": "Key (write-only — never shown again)",
     "keyWeight": "Weight",
-    "keyConcurrency": "Max concurrency",
+    "keyConcurrency": "At once",
     "added": "Key added. Fingerprint:",
     "fingerprint": "Fingerprint",
     "requests": "Requests",
@@ -317,11 +430,16 @@
     "adjustCredits": "Adjust credits",
     "delta": "Delta (±)",
     "reason": "Reason (required)",
+    "userModels": "Models for this account",
+    "userModelsHint": "A selected model shows for this account on top of its plan. Using it spends the account's credits.",
+    "userModelsInPlan": "in their plan",
+    "userModelsSave": "Save models",
+    "userModelsSaved": "Saved",
     "assignPlan": "Assign plan",
     "days": "Days",
     "suspend": "Suspend",
     "unsuspend": "Unsuspend",
-    "revokeAllKeys": "Revoke all keys",
+    "revokeAllKeys": "Sign out everywhere",
     "usage": "Usage",
     "keys": "Keys",
     "devices": "Devices",
@@ -337,7 +455,7 @@
     "marketplaceMcp": "MCP presets",
     "uploadSkill": "Upload skill",
     "publish": "Publish",
-    "unpublish": "Unpublish",
+    "unpublish": "Hide",
     "minTier": "Minimum tier",
     "version": "Version",
     "archiveExecutables": "The archive contains executables — explicit confirmation required.",
@@ -375,7 +493,7 @@
     "quotaNoSubscription": "no active subscription",
     "quotaLowAlert": "Pool capacity is low ({pct}% left). Add a key or raise the Synthetic plan.",
     "deleteUser": "Delete account",
-    "deleteUserHelp": "Removes the user, their keys, devices and subscription. Usage history is kept anonymised. They can sign up again with the same email and get a new free trial. This cannot be undone.",
+    "deleteUserHelp": "Removes the user, their keys, devices and subscription. Usage history is kept anonymised. They can sign up again with the same email and start on the Free plan. This cannot be undone.",
     "deleteUserConfirm": "Type the account email to confirm",
     "deleteUserButton": "Delete account permanently",
     "deleting": "Deleting…",
@@ -387,7 +505,20 @@
       "billing_cancel_failed": "Could not cancel the paid subscription at the billing provider. Nothing was deleted.",
       "invalid_input": "Invalid input."
     },
-    "status": "Status"
+    "status": "Status",
+    "size": "Size (bytes)",
+    "fileKind": "File type",
+    "nameEn": "Name (English)",
+    "nameAr": "Name (Arabic)",
+    "descriptionEn": "Description (English)",
+    "descriptionAr": "Description (Arabic)",
+    "archive": "SKILL.md, or a tar of the skill's folder",
+    "archiveFormat": "The app cannot open this file. Upload SKILL.md, or a tar of the skill's folder.",
+    "archiveSkillMd": "SKILL.md needs a name and a description at the top.",
+    "addMcp": "Add an MCP preset",
+    "executables": "Has executables",
+    "marketplaceIntro": "Skills and MCP presets shown inside the app.",
+    "marketplaceEmpty": "Nothing here yet."
   },
   "mockBilling": {
     "title": "Test checkout (test mode)",
@@ -403,7 +534,7 @@
     "acceptableUse": "Acceptable use policy",
     "licenses": "Open-source licenses",
     "licensesBody": "DeepCode Studio is built on ZCodium (Apache-2.0). We keep LICENSE and NOTICE.md unchanged and document our changes in a \"DeepCode Studio modifications\" section.",
-    "updated": "Last updated: 16 November 2026",
+    "updated": "Last updated: 24 November 2026",
     "docs": {
       "terms": [
         {
@@ -440,7 +571,7 @@
         },
         {
           "h": "Changes and contact",
-          "p": "We may update these terms and show the date at the top of this page; continuing to use the service means you accept the updated version. To contact us, write to the address DeepCode Studio emails come from."
+          "p": "We may update these terms and show the date at the top of this page; continuing to use the service means you accept the updated version. For questions about these terms, use the Support page."
         }
       ],
       "privacy": [
@@ -458,7 +589,7 @@
         },
         {
           "h": "Who processes it with us",
-          "p": "Render (hosting), Neon (database) and Redis Cloud (cache) in Singapore; Brevo (email); Google (sign-in, if you choose it); Firebase (admin notifications); and model providers such as OpenCode and OpenRouter (request content only, to complete it). We do not sell your data."
+          "p": "Hosting: our own server (PostgreSQL and Redis) behind a private network and an HTTPS reverse proxy. Email delivery: our configured SMTP provider. Google sign-in, if you choose it. Model providers such as OpenCode Go receive request content only to complete it; they never receive your account password or payment details. We do not sell your data."
         },
         {
           "h": "Retention and deletion",
@@ -470,7 +601,7 @@
         },
         {
           "h": "Your rights",
-          "p": "You can view your data, change your name and language, and delete your account in Settings. For any other request, write to the address our emails come from."
+          "p": "You can view your data, change your name and language, and delete your account in Settings. For any other request, use the Support page."
         }
       ],
       "acceptableUse": [
@@ -509,7 +640,15 @@
     "notFound": "Page not found.",
     "notFoundBody": "Check the link or return to the home page.",
     "forbidden": "You don't have access to this page.",
-    "rtlNote": "Numbers, keys and code are always left-to-right."
+    "rtlNote": "Numbers, keys and code are always left-to-right.",
+    "skipToContent": "Skip to content",
+    "close": "Close",
+    "errorTitle": "Something went wrong",
+    "errorBody": "Try again, or return to the home page.",
+    "notFoundTitle": "Page not found",
+    "backHome": "Back to home",
+    "copyFailed": "Could not copy",
+    "checksumCopied": "Checksum copied"
   },
   "upi": {
     "title": "Pay with UPI",
@@ -539,22 +678,25 @@
     "notConfigured": "Payments are not configured yet."
   },
   "adminPayments": {
-    "title": "UPI payments",
-    "pending": "Waiting for confirmation",
+    "title": "Payments",
+    "pending": "Waiting for you",
     "all": "All",
-    "none": "No payments here.",
+    "none": "No payments here right now.",
     "user": "User",
     "utr": "UTR",
     "approve": "Approve — money received",
     "reject": "Reject",
     "reason": "Reason (optional)",
     "checkFirst": "Approve only after you see the money in your UPI/bank app with the same amount and UTR.",
-    "utrSeenElsewhere": "This UTR is already recorded as a Hajzy (smm) deposit. Do not approve: it is the same bank transfer."
+    "utrSeenElsewhere": "This UTR is already recorded as a Hajzy (smm) deposit. Do not approve: it is the same bank transfer.",
+    "reference": "Reference",
+    "rejectedFor": "Rejected because",
+    "rejectNow": "Confirm rejection"
   },
   "adminModels": {
     "providersTitle": "Model providers",
     "providersIntro": "Where models come from. Sync reads the provider's public model list; new models are added hidden from plans until you choose them.",
-    "addProvider": "Add or edit a provider",
+    "addProvider": "Add another provider (advanced)",
     "preset": "Preset",
     "id": "ID",
     "name": "Name",
@@ -574,7 +716,7 @@
     "never": "never",
     "keys": "Keys",
     "models": "Models",
-    "noKeysWarning": "No active key: requests to this provider will fail. Add one in Pool.",
+    "noKeysWarning": "No key is working and customer requests will fail. Add a key below.",
     "reportAdded": "Added",
     "reportUpdated": "Updated",
     "reportHidden": "Imported hidden",
@@ -582,8 +724,31 @@
     "reportRestored": "Restored",
     "reportSkipped": "Skipped",
     "reportCostChanged": "Upstream cost changed (your price kept)",
-    "modelsTitle": "Models and plan access",
-    "modelsIntro": "Tick the plans that offer each model. Prices are in credits per million tokens (1 credit = $0.000001). Hidden or retired models are never served.",
+    "modelsTitle": "Models",
+    "modelsIntro": "Free models join every plan by themselves. Nobody sees a paid one except in the plans you choose.",
+    "newTitle": "{count} new models to decide about",
+    "newIntro": "These arrived from a provider and no plan offers them. Give one a DeepCode name and pick its plans, put it behind a name users already have, or ignore it.",
+    "newAdd": "Add for users",
+    "newReplaceLabel": "Or use it behind",
+    "newChoose": "Choose a name…",
+    "newReplace": "Replace",
+    "newIgnore": "Ignore",
+    "newIgnoreAll": "Ignore all",
+    "newBanner": "{count} new models arrived. Do you want to add any of them?",
+    "newReview": "Review",
+    "goneBanner": "The provider removed the real model behind: {names}. Pick a replacement.",
+    "goneRow": "The provider no longer lists this model. Choose another one below.",
+    "platformTitle": "What customers see",
+    "platformIntro": "Open a model to change its name, its plans or the real model behind it. Customers see only the DeepCode name.",
+    "platformBehind": "Real model now:",
+    "platformNone": "none (not offered to users)",
+    "platformName": "Name users see",
+    "platformDescription": "Short description",
+    "platformSwap": "Replace with (name · context · price in/out per million tokens)",
+    "platformKeep": "Keep the current model",
+    "platformAuto": "Free model: the server picks the real model automatically. You can change the name.",
+    "platformSaved": "Saved. Apps show the change within a few minutes.",
+    "platformError": "Could not save ({code}).",
     "search": "Search",
     "allProviders": "All providers",
     "freeOnly": "Free only",
@@ -631,66 +796,564 @@
     "planModels": "Models in this plan",
     "manageModels": "Manage models",
     "nameEn": "Name (English)",
-    "nameAr": "Name (Arabic)"
+    "nameAr": "Name (Arabic)",
+    "addTitle": "Add an OpenCode model to any plan",
+    "addIntro": "Every model available now. A paid model shows in a plan only when you add it; free models go to every plan by themselves.",
+    "addSource": "Model (name · context · price in/out per million tokens)",
+    "addChoose": "Choose a model…",
+    "freeEverywhere": "Free model: every plan shows it automatically.",
+    "plansTitle": "Plans and prices",
+    "plansIntro": "Open a plan to change its price and limits. Customers get the change within minutes.",
+    "planLine": "{credits} credits · {rpm} requests/min · customers: {customers}",
+    "planPrivate": "not shown to visitors",
+    "allPlans": "all plans",
+    "noPlans": "in no plan",
+    "goneShort": "needs a replacement",
+    "whichPlans": "Who sees it?",
+    "showCatalogue": "Every provider model and its price (advanced)",
+    "catalogue": "Every provider model",
+    "sourceTitle": "Source and keys",
+    "sourceIntro": "Where the models come from, and with which key. One working key is enough.",
+    "sourceLine": "Models: {models} · checked {when}",
+    "off": "Off",
+    "keyLine": "Requests: {requests}",
+    "keyUsed": "used {when}",
+    "keyLeft": "{pct}% left",
+    "keyDead": "The provider refused it {when}, so it was stopped by itself. Customers are not affected while another key works.",
+    "addKey": "Add a key",
+    "providerAdvanced": "Provider addresses (advanced)"
   },
   "home": {
-    "eyebrow": "AI coding IDE · Windows · macOS · Linux",
-    "heroTitle": "Build software with an agent that speaks your language.",
-    "heroSub": "DeepCode Studio reads your repository, plans the change, edits files as diffs you review and runs the terminal. A native Arabic and English workspace, top open models, one simple plan.",
-    "ctaTrial": "Start free — 24 hours",
+    "heroTitle": "A coding agent that speaks Arabic.",
+    "heroSub": "Say what you want in your own words. DeepCode Studio reads your project, asks before it changes anything, then tries the result and shows you.",
     "ctaDownload": "Download the app",
-    "heroNote": "No card needed. Pay in rupees with UPI when you choose a plan.",
-    "stripLabel": "Runs the strongest open models",
-    "featuresEyebrow": "The workspace",
-    "featuresTitle": "Everything a coding agent needs, in one window.",
-    "f1Title": "An agent that finishes the job",
-    "f1Body": "It reads the code, writes a plan, edits several files and runs your tests in a real terminal. Every change waits as a diff for your approval.",
-    "f2Title": "Arabic first, code untouched",
-    "f2Body": "The interface is fully right-to-left; code, paths and commands always stay left-to-right and readable.",
-    "f3Title": "The right model for each task",
-    "f3Body": "Pick a fast model for edits or a strong one for architecture. You always see the real model behind each name.",
-    "f4Title": "Your desk, from your phone",
-    "f4Body": "Scan a QR code to follow and steer your tasks from your phone, on any network.",
-    "f5Title": "Skills and MCP, ready",
-    "f5Body": "Design, React, testing and document skills ship built in; connect any MCP server in a few lines.",
-    "f6Title": "Usage you can read",
-    "f6Body": "Credits used and remaining, live in the app and on your dashboard. Nothing is charged automatically.",
-    "stepsEyebrow": "Get started",
-    "stepsTitle": "From download to your first change in minutes.",
-    "s1Title": "Download",
-    "s1Body": "Install DeepCode Studio for Windows, macOS or Linux.",
-    "s2Title": "Sign in",
-    "s2Body": "Create an account; your 24-hour free trial starts at once.",
-    "s3Title": "Ask",
-    "s3Body": "Open a project folder and describe the change you want.",
-    "modelsEyebrow": "Models",
-    "modelsTitle": "Real models, shown by name.",
-    "modelsSub": "Every DeepCode model tells you the model it runs and how much context it holds.",
-    "colModel": "DeepCode model",
-    "colRuns": "Runs",
+    "heroNote": "Windows, macOS and Linux. The free models need no card and have no end date.",
+    "modelsTitle": "DeepCode models",
+    "modelsSub": "The free models are in every plan and use none of your credits. Each plan also has a model of its own.",
+    "colModel": "Model",
     "colContext": "Context",
-    "colPlan": "From plan",
-    "tokens": "tokens",
-    "trialIncluded": "Free trial",
-    "pricingEyebrow": "Pricing",
-    "pricingTitle": "Simple monthly plans in rupees.",
-    "faqEyebrow": "Questions",
-    "finalTitle": "Your next change is one request away.",
-    "finalSub": "Try every feature free for 24 hours, then pick the plan that fits.",
-    "windowTitle": "DeepCode Studio — my-shop",
-    "winPrompt": "Add email validation to the sign-up form and cover it with tests.",
-    "winPlan": "Plan · 3 steps",
-    "winStep1": "Read src/forms/signup.tsx",
-    "winStep2": "Add isEmail() and show an inline error",
-    "winStep3": "Run the tests",
-    "winTests": "Tests passed 12/12",
-    "winApprove": "Apply changes",
-    "winTasks": "Tasks",
-    "winTask1": "Email validation",
-    "winTask2": "Fix checkout total",
-    "winTask3": "Arabic invoice PDF",
-    "winAsk": "Ask DeepCode anything…",
-    "phoneConnected": "Connected to your desktop",
-    "usageLabel": "Credits this month"
+    "colPlan": "Plan",
+    "pricingTitle": "Plans that fit how you build.",
+    "modelsAll": "Details and prices",
+    "pricingSub": "A clear monthly balance, paid once, with no automatic renewal.",
+    "downloadTitle": "Get the app",
+    "downloadSub": "Windows, macOS and Linux. Sign in inside the app.",
+    "faqSub": "What people ask before downloading.",
+    "faqTitle": "Questions before you start",
+    "heroRequestLabel": "The request",
+    "heroRequest": "The Add to cart button does not change the count. Fix it and try it in the browser.",
+    "heroResult": "It opened the page and pressed the button: the count went from 0 to 1.",
+    "storyTitle": "From your request to a result you can see.",
+    "storySub": "These are pictures of the app itself, on a small demo project.",
+    "shotApp": "The app window: the request and the answer in the middle, the shop page open in the browser beside it with one item in the cart.",
+    "story": {
+      "ask": {
+        "title": "It asks first",
+        "body": "It reads the files, explains what it found, and shows the edit before writing it. Allow it, refuse it, or tell it what to do instead.",
+        "alt": "The app asks permission to edit cart.js: allow, always allow in this project, full access or deny."
+      },
+      "change": {
+        "title": "You see every line that changed",
+        "body": "What was removed and what was added, line by line. If you do not like it, Undo puts the file back as it was.",
+        "alt": "cart.js compared: the concat line removed, the push line added."
+      },
+      "tried": {
+        "title": "It tries before it says done",
+        "body": "It opens your page in a browser inside the app, clicks and types like a visitor would, then gives you a picture of the result.",
+        "alt": "The shop page after the test, with one item in the cart."
+      }
+    },
+    "moreTitle": "And what you need every day.",
+    "more": {
+      "arabic": {
+        "title": "Arabic first, code untouched",
+        "body": "The interface is fully right-to-left, while code, paths and commands stay left-to-right as you wrote them."
+      },
+      "phone": {
+        "title": "Follow your work from your phone",
+        "body": "Scan a QR code from the app, then follow tasks and send new requests while you are away from your computer."
+      },
+      "skills": {
+        "title": "Ready skills, and your own tools",
+        "body": "Skills for design, React, testing and documents come with the app, and you can connect any MCP server."
+      },
+      "usage": {
+        "title": "Credits you can see, no surprises",
+        "body": "Used and remaining credits show in the app and in your account. If they run out, the free models keep working until your plan ends, and nothing is charged by itself."
+      }
+    },
+    "everyPlan": "Every plan",
+    "free": "Free",
+    "ctaStart": "Create a free account"
+  },
+  "meta": {
+    "home": {
+      "title": "DeepCode Studio — the AI coding agent that speaks Arabic",
+      "description": "Reads your repo, writes reviewable diffs and runs your tests. Native Arabic and English, OpenCode Go models, on Windows, macOS and Linux."
+    },
+    "pricing": {
+      "title": "Plans and credits",
+      "description": "Monthly plans with clear credits, model choice and no automatic charges. The free models come with every account."
+    },
+    "download": {
+      "title": "Download DeepCode Studio",
+      "description": "Download the desktop app for Windows, macOS or Linux. Sign in inside the app and start with the free models."
+    },
+    "docs": {
+      "title": "Documentation",
+      "description": "Install the app, create a key, call the gateway and understand models, credits, MCP and troubleshooting."
+    },
+    "changelog": {
+      "title": "Changelog",
+      "description": "Every public DeepCode Studio release, with versions, dates and download links."
+    },
+    "contact": {
+      "title": "Support",
+      "description": "Get help with your account, billing, desktop app or API. Open an issue or contact us directly."
+    },
+    "security": {
+      "title": "Security",
+      "description": "How DeepCode Studio protects accounts, keys and data, and how to report a vulnerability."
+    },
+    "legal": {
+      "title": "Legal",
+      "description": "Terms, privacy, acceptable use and open-source licenses for DeepCode Studio."
+    }
+  },
+  "docs": {
+    "title": "Documentation",
+    "sub": "Install the app, connect your account and call the gateway.",
+    "toc": "On this page",
+    "quickstartTitle": "Quick start",
+    "quickstartBody": "Download the app, sign in, create an API key, then call the gateway.",
+    "installTitle": "1. Install",
+    "installBody": "Download the desktop app for Windows, macOS or Linux.",
+    "keyTitle": "2. Create a key",
+    "keyBody": "Open Dashboard → API keys and create a key. Copy it once; it is stored hashed.",
+    "requestTitle": "3. Send a request",
+    "requestBody": "The gateway supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Google Generative AI.",
+    "authTitle": "Authentication",
+    "authBody": "Send the header Authorization: Bearer followed by your key. A key carries your plan's models and credits.",
+    "modelsTitle": "Models and credits",
+    "modelsBody": "Each model's price in credits per million tokens. Your plan decides which models you have and your monthly balance.",
+    "mcpTitle": "MCP and skills",
+    "mcpBody": "Skills add capabilities; MCP servers connect external tools over stdio or SSE.",
+    "billingTitle": "Billing",
+    "billingBody": "Plans are prepaid and nothing is charged automatically. When credits run out the paid models stop and the free ones work until the plan ends.",
+    "troubleshootingTitle": "Troubleshooting",
+    "troubleshootingBody": "401: missing or invalid key. 402: no credits left for this model; the free ones still work. 403: the model is not in your plan. 429: too many requests this minute; wait a little.",
+    "securityTitle": "Security",
+    "securityBody": "Read how we protect accounts and data, or report a vulnerability.",
+    "apiTitle": "Gateway API",
+    "apiBody": "Base URL, headers and a streaming example.",
+    "modelsTableTitle": "Model credit prices",
+    "context": "Context",
+    "downloadApp": "Download the app",
+    "openKeys": "Open API keys",
+    "freeRow": "Free, uses no credits"
+  },
+  "changelog": {
+    "title": "Changelog",
+    "sub": "Public releases of the desktop app.",
+    "latest": "Latest",
+    "noReleases": "No public releases yet.",
+    "releaseNotes": "Release notes",
+    "download": "Download",
+    "platform": "Platform"
+  },
+  "contact": {
+    "title": "Support",
+    "sub": "We are a small team. GitHub Issues is the fastest channel for bugs and feature requests.",
+    "githubTitle": "GitHub Issues",
+    "githubBody": "Report a bug or request a feature in the public repository.",
+    "githubCta": "Open an issue",
+    "emailTitle": "Email",
+    "emailBody": "For account or billing questions that cannot be public.",
+    "securityTitle": "Security reports",
+    "securityBody": "Do not open a public issue for vulnerabilities. Use GitHub’s private security advisory instead.",
+    "response": "We usually reply within two business days."
+  },
+  "security": {
+    "title": "Security",
+    "sub": "How DeepCode Studio protects your account and data.",
+    "accountTitle": "Accounts and keys",
+    "accountBody": "Passwords are hashed. API keys are stored hashed and shown once. Upstream provider keys are encrypted with AES-256-GCM.",
+    "transportTitle": "Transport and browser",
+    "transportBody": "HTTPS with HSTS, a strict Content Security Policy, frame-ancestors none and rate limits on public endpoints.",
+    "dataTitle": "Your data",
+    "dataBody": "We meter token counts but do not store prompt or response content by default. The privacy policy has the details.",
+    "reportTitle": "Report a vulnerability",
+    "reportBody": "Open a private security advisory on GitHub before disclosing publicly; we will acknowledge and work on a fix.",
+    "privacy": "Read the privacy policy"
+  },
+  "priceRegions": {
+    "title": "Prices by country",
+    "intro": "Each plan has one price in rupees. Here it becomes each country's currency plus the markup you set. A country that is not shown sees the rupee price.",
+    "rate": "{currency} per US dollar",
+    "markup": "Markup %",
+    "auto": "Update the rate automatically",
+    "show": "Show to visitors",
+    "save": "Save",
+    "saved": "Saved",
+    "badRate": "The rate is outside the sensible range for this currency.",
+    "failed": "Not saved. Check the values.",
+    "refresh": "Update rates now",
+    "rateDate": "Rate date at the source: {date}",
+    "rateProblem": "The previous rate was kept because the last reading was not accepted:",
+    "on": "Shown to visitors",
+    "off": "Off"
+  },
+  "adminNav": {
+    "title": "DeepCode admin",
+    "home": "Home",
+    "customers": "Customers",
+    "users": "Users",
+    "payments": "Payments",
+    "selling": "Selling",
+    "plans": "Plans and prices",
+    "models": "Models",
+    "running": "Running",
+    "source": "Source and keys",
+    "control": "App control",
+    "releases": "App releases",
+    "marketplace": "Marketplace",
+    "audit": "Log",
+    "close": "Close",
+    "waiting": "waiting for you",
+    "viewSite": "Open the site"
+  },
+  "adminHome": {
+    "allGood": "Everything is working. Nothing needs you.",
+    "allGoodBody": "If something needs you, your phone gets a notification and it appears here first.",
+    "needsNow": "This needs you now",
+    "needsYou": "{count, plural, one {One thing is waiting for you} other {# things are waiting for you}}",
+    "urgent": "Urgent",
+    "attention": {
+      "noKey": {
+        "title": "No key is working",
+        "body": "Every customer request is failing now. Add a new key from the OpenCode account.",
+        "do": "Add a key"
+      },
+      "quotaLow": {
+        "title": "The provider's allowance is almost gone",
+        "body": "{pct}% is left. After that, customer requests stop.",
+        "do": "Open the source"
+      },
+      "errors": {
+        "title": "Many errors right now",
+        "body": "{pct}% of the last hour's requests failed at the provider.",
+        "do": "Open the source"
+      },
+      "modelGone": {
+        "title": "The provider removed a model",
+        "body": "Pick a replacement for {names}. The name customers see stays the same.",
+        "do": "Pick one"
+      },
+      "payments": {
+        "title": "{count, plural, one {A payment is waiting for your approval} other {# payments are waiting for your approval}}",
+        "body": "Check that the money arrived, then approve. The plan starts at once.",
+        "do": "Review payments"
+      },
+      "release": {
+        "title": "Version {tag} is ready",
+        "body": "Customers do not have it yet. It waits for your word.",
+        "do": "Open releases"
+      },
+      "newModels": {
+        "title": "{count, plural, one {A new paid model} other {# new paid models}}",
+        "body": "No customer sees it until you add it to a plan.",
+        "do": "Review models"
+      },
+      "rates": {
+        "title": "An exchange rate did not update",
+        "body": "Customers see the previous rate. Check it, or type it yourself.",
+        "do": "Open prices"
+      },
+      "jobFailed": {
+        "title": "An automatic job failed",
+        "body": "Job: {job}. It tries again by itself at its next time.",
+        "do": "See the jobs"
+      }
+    },
+    "numbers": "Numbers",
+    "income": "Income this month",
+    "paying": "Paying now",
+    "newUsers": "New this week",
+    "ofAll": "of {count}",
+    "requests": "Requests, last 24 hours",
+    "failed": "{pct}% failed",
+    "chart": "Requests, last 14 days",
+    "today": "Today",
+    "ending": "Plans ending this week",
+    "byItself": "Runs by itself",
+    "byItselfBody": "These jobs do not need you. Switch any of them off, or run one now, whenever you like.",
+    "jobRun": "Run now",
+    "jobRunning": "Running…",
+    "jobFailedNow": "It did not work. Try again shortly.",
+    "jobNever": "Has not run yet",
+    "jobOff": "Off",
+    "jobOn": "On",
+    "jobFailed": "Failed {when}",
+    "jobQuiet": "Ran {when}, nothing new",
+    "jobDid": "Ran {when}, {what}",
+    "jobReleases": "Ran {when}, latest is {tag}",
+    "jobs": {
+      "models": {
+        "name": "Follow OpenCode's models",
+        "does": "Free ones join every plan, new paid ones wait for you, removed ones leave."
+      },
+      "rates": {
+        "name": "Exchange rates",
+        "does": "Updates the Yemeni and Saudi riyal and the rupee twice a day."
+      },
+      "payments": {
+        "name": "Close expired payment requests",
+        "does": "A request that was not paid in time closes by itself."
+      },
+      "releases": {
+        "name": "Notice a new app version",
+        "does": "Checks GitHub every hour and tells you when a build is ready."
+      },
+      "release_publish": {
+        "name": "Publish the new version by itself",
+        "does": "When on, every ready build goes to customers without asking you."
+      },
+      "reminders": {
+        "name": "Remind customers before their plan ends",
+        "does": "One email, 3 days before the end."
+      },
+      "alerts": {
+        "name": "Notify your phone",
+        "does": "Anything that needs you reaches your admin app once, without repeats."
+      }
+    },
+    "jobCount": {
+      "models": "{count} new models",
+      "payments": "{count} closed",
+      "reminders": "{count} emails sent",
+      "alerts": "{count} notifications sent"
+    }
+  },
+  "adminStatus": {
+    "active": "Active",
+    "trialing": "Trial",
+    "past_due": "Payment late",
+    "canceled": "Canceled",
+    "expired": "Expired",
+    "suspended": "Suspended",
+    "disabled": "Off",
+    "auth_failed": "Refused by the provider",
+    "cooling_down": "Resting",
+    "awaiting_payment": "Not paid yet",
+    "submitted": "Waiting for you",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "published": "Published",
+    "draft": "Draft",
+    "unpublished": "Hidden",
+    "archived": "Archived",
+    "hidden": "Hidden",
+    "retired": "Retired",
+    "revoked": "Revoked"
+  },
+  "adminUsers": {
+    "title": "Users",
+    "intro": "Open a user to change their plan, credits or models.",
+    "search": "Search by email or name",
+    "find": "Search",
+    "filters": "Filter",
+    "filter": {
+      "all": "All",
+      "paying": "Paying",
+      "free": "Free",
+      "suspended": "Suspended"
+    },
+    "admin": "Admin",
+    "joined": "Joined {when}",
+    "ends": "Ends {when}",
+    "used": "{pct}% used",
+    "shown": "Showing {shown} of {total}"
+  },
+  "adminUser": {
+    "joined": "Joined {when}",
+    "ends": "Ends {when} ({date})",
+    "creditsUsed": "{used} of {limit} credits used",
+    "extend": "Extend the same plan",
+    "addDays": "+{days} days",
+    "onFree": "No running plan. They are on the free models now.",
+    "changeCredits": "Add or remove credits",
+    "credits": "Credits (minus to remove)",
+    "creditsReason": "Reason (kept in the log)",
+    "creditsReasonDefault": "Admin adjustment",
+    "creditsSave": "Apply",
+    "changePlan": "Change the plan",
+    "changePlanHint": "The new plan starts now with full credits and the current one ends.",
+    "plan": "Plan",
+    "days": "Days",
+    "planSave": "Start the plan",
+    "models": "Extra models for this account",
+    "devices": "Devices ({count})",
+    "revoked": "Revoked",
+    "signOutHint": "Signs the app out on all their devices. They sign in again.",
+    "lastRequests": "Latest requests",
+    "noRequests": "No requests yet.",
+    "creditsCount": "{count} credits",
+    "remove": "Delete the account",
+    "done": "Done",
+    "errors": {
+      "invalid_input": "Check the values.",
+      "not_found": "That plan is no longer running.",
+      "unknown_plan": "No such plan."
+    }
+  },
+  "adminReleases": {
+    "title": "App releases",
+    "intro": "What customers download now, and what comes next.",
+    "live": "Customers are on version {version}.",
+    "none": "Nothing is published.",
+    "ready": "Version {tag} is ready and waits for you to publish it.",
+    "upToDate": "There is nothing newer.",
+    "publish": "Publish {tag} to customers",
+    "publishing": "Publishing…",
+    "other": "Publish another version",
+    "tag": "Version",
+    "stable": "Everyone",
+    "preview": "Preview",
+    "publishOther": "Publish",
+    "autoOn": "Automatic publishing is on: every ready build goes to customers by itself.",
+    "autoOff": "Nothing reaches customers until you press.",
+    "autoChange": "Change",
+    "files": "{count} files",
+    "manual": "Register a file by hand (advanced)"
+  },
+  "adminAudit": {
+    "title": "Log",
+    "intro": "The last 200 changes and who made them.",
+    "empty": "Nothing yet.",
+    "system": "System",
+    "actions": {
+      "marketplace_mcp_publish": "Published an MCP preset",
+      "marketplace_mcp_save": "Saved an MCP preset",
+      "marketplace_mcp_unpublish": "Hid an MCP preset",
+      "marketplace_skill_publish": "Published a skill",
+      "marketplace_skill_unpublish": "Hid a skill",
+      "marketplace_skill_upload": "Uploaded a skill",
+      "model_new_dismiss": "Ignored a new model",
+      "model_plans": "Changed a model's plans",
+      "model_platform": "Edited a DeepCode model",
+      "model_platform_add": "Added a model for customers",
+      "model_price": "Changed a model's price",
+      "model_update": "Edited how a model is shown",
+      "plan_models_bulk_add": "Added models to a plan",
+      "plan_update": "Edited a plan",
+      "pool_key_active": "Turned a key on",
+      "pool_key_disabled": "Turned a key off",
+      "pool_key_create": "Added a key",
+      "price_region_save": "Edited a country's prices",
+      "provider_save": "Edited the provider",
+      "provider_sync": "Synced models",
+      "release_import": "Published a GitHub release",
+      "release_publish": "Published a release file",
+      "release_register": "Registered a release file",
+      "subscription_assign_plan": "Started a plan for a user",
+      "subscription_credit_adjustment": "Changed credits",
+      "subscription_extend": "Extended a plan",
+      "trial_denied_same_computer": "Refused a second trial on one computer",
+      "upi_payment_approve": "Approved a payment",
+      "upi_payment_reject": "Rejected a payment",
+      "user_active": "Reactivated an account",
+      "user_suspended": "Suspended an account",
+      "user_delete": "Deleted an account",
+      "user_vip_on": "Marked a customer as premium",
+      "user_vip_off": "Removed a premium mark",
+      "user_models": "Changed an account's models",
+      "user_revoke_all_keys": "Signed a user out everywhere",
+      "job_on": "Turned a job on",
+      "job_off": "Turned a job off",
+      "app_feature_on": "Turned an app feature on",
+      "app_feature_off": "Turned an app feature off",
+      "app_agent_note_save": "Changed the agent's instructions",
+      "app_testers_save": "Changed the test accounts",
+      "app_notice_add": "Showed an announcement",
+      "app_notice_stop": "Hid an announcement",
+      "light_update_find": "Looked for light updates",
+      "light_update_testers": "Sent a light update to test accounts",
+      "light_update_live": "Sent a light update to customers",
+      "light_update_stopped": "Stopped a light update"
+    }
+  },
+  "adminControl": {
+    "title": "App control",
+    "intro": "Change the customers' app from here without a full version. Every open, connected computer gets it within ten minutes.",
+    "features": "Turn features on and off",
+    "featuresHint": "Turn a feature off when it breaks. It leaves new conversations for everyone and comes back with the same switch.",
+    "on": "On",
+    "off": "Off for everyone",
+    "feature": {
+      "browser-use": "Browser",
+      "computer-use": "Computer use",
+      "voice-input": "Voice typing",
+      "documents": "Word files",
+      "spreadsheets": "Excel files",
+      "presentations": "PowerPoint slides",
+      "pdf": "PDF files",
+      "visualize": "Interactive charts",
+      "android-emulator": "Android emulator",
+      "ios-simulator": "iPhone simulator"
+    },
+    "light": "Light updates",
+    "lightHint": "A change to the interface or the agent downloads in the background and starts the next time the app opens. It goes to test accounts first, then to a share of customers.",
+    "lightNone": "No light updates yet.",
+    "lightFind": "Look for new updates",
+    "lightFinding": "Looking…",
+    "lightFound": "{count, plural, =0 {Nothing new.} one {One update added.} other {# updates added.}}",
+    "lightFor": "For version <version></version>",
+    "lightSize": "{size} MB",
+    "state": {
+      "draft": "Ready, sent to nobody",
+      "testers": "With test accounts",
+      "live": "With {percent}% of customers",
+      "all": "With all customers",
+      "stopped": "Stopped"
+    },
+    "toTesters": "Send to test accounts",
+    "toShare": "Send to {percent}%",
+    "toAll": "Send to everyone",
+    "stop": "Stop and take back",
+    "testers": "Test accounts",
+    "testersHint": "One account email per line. These accounts get a light update before customers do.",
+    "testersEmpty": "No account added yet",
+    "testersCount": "{count, plural, one {One account} other {# accounts}}",
+    "notices": "Announcements",
+    "noticesHint": "One short line at the top of the app until the user closes it.",
+    "noticeNone": "No announcement is showing now.",
+    "noticeAr": "Arabic text",
+    "noticeEn": "English text",
+    "noticeTone": "Kind",
+    "toneInfo": "News",
+    "toneWarning": "Warning",
+    "noticeLink": "Page on our site (optional)",
+    "noticeDays": "Days to keep it",
+    "noticeAdd": "Show announcement",
+    "noticeNew": "New announcement",
+    "noticeStop": "Hide",
+    "noticeOne": "One customer",
+    "noticeUntil": "Until {date}",
+    "note": "Instructions for the agent",
+    "noteHint": "The agent reads this in every new conversation, for everyone. The user's own instructions stay stronger. Do not write secrets here.",
+    "noteEmpty": "No extra instructions",
+    "noteSet": "Written and in use",
+    "save": "Save",
+    "saved": "Saved.",
+    "errors": {
+      "invalid_input": "Check the fields and try again.",
+      "too_long": "The text is longer than 4,000 characters.",
+      "bad_email": "One of the emails is not valid.",
+      "too_many": "Five announcements are showing. Hide one first.",
+      "testers_first": "Send it to the test accounts first.",
+      "already_stopped": "This update was stopped and cannot return. Prepare a new one.",
+      "not_found": "This update was not found.",
+      "github_error": "GitHub could not be reached. Try again shortly."
+    }
   }
 }

@@ -15,6 +15,7 @@ import {
   updatePlan,
   type ProviderInput,
 } from "@/lib/modelAdmin";
+import { addPlatformModel, dismissNewModels, replaceBehind, savePlatformModel } from "@/lib/platformModels";
 import { syncProviderModels, type SyncReport } from "@/lib/modelCatalog/sync";
 
 /**
@@ -152,4 +153,56 @@ export async function updatePlanAction(_prev: ActionState, f: FormData): Promise
   revalidatePath("/admin/plans");
   revalidatePath("/pricing");
   return r.ok ? { ok: true } : { error: r.code };
+}
+
+/** Rename a DeepCode model or put another real model behind it (owner request 2026-12-22). */
+export async function savePlatformModelAction(_prev: ActionState, f: FormData): Promise<ActionState> {
+  const a = await actor();
+  const r = await savePlatformModel(db().db, a, {
+    id: text(f, "id"),
+    displayName: text(f, "displayName"),
+    description: text(f, "description"),
+    source: text(f, "source"),
+  });
+  if (!r.ok) return { error: r.code };
+  await platformChanged();
+  return { ok: true };
+}
+
+async function platformChanged() {
+  await invalidateGateway({ reloadCatalog: true });
+  revalidatePath("/admin");
+  revalidatePath("/admin/models");
+  revalidatePath("/admin/plans");
+  revalidatePath("/pricing");
+}
+
+/** Offer a newly arrived model under a new DeepCode name. */
+export async function addPlatformModelAction(_prev: ActionState, f: FormData): Promise<ActionState> {
+  const a = await actor();
+  const r = await addPlatformModel(db().db, a, {
+    source: text(f, "source"),
+    displayName: text(f, "displayName"),
+    description: text(f, "description"),
+    planIds: f.getAll("planIds").map(String).filter(Boolean),
+  });
+  if (!r.ok) return { error: r.code };
+  await platformChanged();
+  return { ok: true };
+}
+
+/** Put a newly arrived model behind a name users already have. */
+export async function replaceBehindAction(_prev: ActionState, f: FormData): Promise<ActionState> {
+  const a = await actor();
+  const r = await replaceBehind(db().db, a, { id: text(f, "id"), source: text(f, "source") });
+  if (!r.ok) return { error: r.code };
+  await platformChanged();
+  return { ok: true };
+}
+
+export async function dismissNewModelsAction(f: FormData): Promise<void> {
+  const a = await actor();
+  await dismissNewModels(db().db, a, text(f, "id") || undefined);
+  revalidatePath("/admin");
+  revalidatePath("/admin/models");
 }

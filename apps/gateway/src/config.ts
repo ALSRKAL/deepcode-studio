@@ -20,6 +20,15 @@ const EnvSchema = z.object({
   MAX_REQUEST_BODY_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
   // Bounded by the gateway heap (160 MB on the free host): parse + shrink stays well under it.
   MAX_REQUEST_BODY_HARD_BYTES: z.coerce.number().int().positive().default(24 * 1024 * 1024),
+  /**
+   * Hard cap on estimated input tokens per request (docs/plan/06 §4). The catalog
+   * now serves 1M-context models (HungerG, DeepSeek, GLM, Kimi, Gemini), so the
+   * guard sits above every native window plus estimator slack: it only stops
+   * runaway requests, never a legitimate 1M-context request. 0 disables the cap.
+   */
+  MAX_REQUEST_INPUT_TOKENS: z.coerce.number().int().min(0).default(1_100_000),
+  LIMIT_WAIT_MS: z.coerce.number().int().min(0).max(120_000).default(25_000),
+  FREE_MODEL_SYNC_INTERVAL_MS: z.coerce.number().int().min(0).default(3 * 3_600_000),
   TRUST_PROXY: z
     .enum(["true", "false"])
     .default("false")
@@ -37,6 +46,11 @@ const EnvSchema = z.object({
   QUOTA_ALERT_WEBHOOK_URL: z.string().url().optional(),
   /** Plan tiers allowed to use Synthetic `fast:` (needs a Synthetic plan with Fast mode), e.g. "team". */
   FAST_MODE_TIERS: z.string().default(""),
+  /** Voice typing, best first. `gemini:`/`chat:` = models of the plan that hear audio; others need a paid balance. */
+  TRANSCRIBE_MODELS: z.string().default("gemini:gemini-4-argon,chat:mimo-v2.6-pro"),
+  /** Minutes of speech a day, for all accounts, that the `gemini:` model may write. */
+  TRANSCRIBE_BEST_MINUTES_PER_DAY: z.coerce.number().min(0).default(15),
+  FFMPEG_PATH: z.string().default("ffmpeg"),
 });
 
 export interface GatewayConfig {
@@ -57,6 +71,12 @@ export interface GatewayConfig {
   maxRequestBodyBytes: number;
   /** Bodies between the normal limit and this are read and shrunk; above it, compaction is asked for. */
   maxRequestBodyHardBytes: number;
+  /** Estimated input-token ceiling per request; 0 turns the check off. */
+  maxRequestInputTokens: number;
+  /** How long a request may wait for a free per-minute or stream slot before a 429. */
+  limitWaitMs: number;
+  /** How often free OpenCode Go models are re-synced into the free slots; 0 = off. */
+  freeModelSyncIntervalMs: number;
   trustProxy: boolean;
   logLevel: "debug" | "info" | "warn" | "error";
   /** Max upstream attempts per request (doc 02 §5.2). */
@@ -71,6 +91,10 @@ export interface GatewayConfig {
   quotaAlertWebhookUrl: string | null;
   /** Plan tiers that may use the `fast:` prefix; empty = fast mode off. */
   fastModeTiers: string[];
+  /** Voice typing models, in order of preference. */
+  transcribeModels: string[];
+  transcribeBestMinutesPerDay: number;
+  ffmpegPath: string;
   /** Auth snapshot TTL. */
   snapshotTtlSec: number;
 }
@@ -100,6 +124,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     bodyIdleTimeoutMs: e.UPSTREAM_BODY_IDLE_TIMEOUT_MS,
     maxRequestBodyBytes: e.MAX_REQUEST_BODY_BYTES,
     maxRequestBodyHardBytes: Math.max(e.MAX_REQUEST_BODY_HARD_BYTES, e.MAX_REQUEST_BODY_BYTES),
+    maxRequestInputTokens: e.MAX_REQUEST_INPUT_TOKENS,
+    limitWaitMs: e.LIMIT_WAIT_MS,
+    freeModelSyncIntervalMs: e.FREE_MODEL_SYNC_INTERVAL_MS,
     trustProxy: e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
     maxAttempts: 3,
@@ -110,5 +137,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     quotaPollIntervalMs: e.QUOTA_POLL_INTERVAL_MS,
     quotaAlertWebhookUrl: e.QUOTA_ALERT_WEBHOOK_URL ?? null,
     fastModeTiers: e.FAST_MODE_TIERS.split(",").map((t) => t.trim()).filter(Boolean),
+    transcribeModels: e.TRANSCRIBE_MODELS.split(",").map((t) => t.trim()).filter(Boolean),
+    transcribeBestMinutesPerDay: e.TRANSCRIBE_BEST_MINUTES_PER_DAY,
+    ffmpegPath: e.FFMPEG_PATH,
   };
 }

@@ -76,12 +76,14 @@ function isExpired(p: Pick<UpiPayment, "status" | "expiresAt">, now = new Date()
   return p.status === "awaiting_payment" && p.expiresAt.getTime() <= now.getTime();
 }
 
-/** Marks stale unpaid requests expired (lazy; called on reads). */
-export async function expireStale(handle: Database, now = new Date()): Promise<void> {
-  await handle
+/** Marks stale unpaid requests expired (on reads, and by the payments job); returns how many. */
+export async function expireStale(handle: Database, now = new Date()): Promise<number> {
+  const closed = await handle
     .update(upiPayments)
     .set({ status: "expired" })
-    .where(and(eq(upiPayments.status, "awaiting_payment"), lt(upiPayments.expiresAt, now)));
+    .where(and(eq(upiPayments.status, "awaiting_payment"), lt(upiPayments.expiresAt, now)))
+    .returning({ id: upiPayments.id });
+  return closed.length;
 }
 
 export async function createUpiPayment(

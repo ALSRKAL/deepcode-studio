@@ -8,7 +8,9 @@ import {
   setPoolKeyStatus,
   adjustCredits,
   setUserStatus,
+  setUserModels,
   assignPlan,
+  extendPlan,
   revokeAllKeys,
   adminDeleteUser,
 } from "@/lib/adminActions";
@@ -44,7 +46,7 @@ export async function addPoolKeyAction(_prev: AdminActionState, formData: FormDa
     weight: Number(formData.get("weight") ?? 1),
     maxConcurrency: Number(formData.get("maxConcurrency") ?? 8),
   });
-  revalidatePath("/admin/pool");
+  revalidatePath("/", "layout");
   if (!outcome.ok) return { error: outcome.code };
   return { ok: true, fingerprint: outcome.fingerprint };
 }
@@ -55,7 +57,7 @@ export async function setPoolKeyStatusAction(_prev: AdminActionState, formData: 
     keyId: String(formData.get("keyId") ?? ""),
     status: formData.get("status") === "disabled" ? "disabled" : "active",
   });
-  revalidatePath("/admin/pool");
+  revalidatePath("/", "layout");
   if (!outcome.ok) return { error: outcome.code };
   return { ok: true };
 }
@@ -79,6 +81,16 @@ export async function setUserStatusAction(_prev: AdminActionState, formData: For
     status: formData.get("status") === "suspended" ? "suspended" : "active",
   });
   revalidatePath("/admin/users");
+  if (!outcome.ok) return { error: outcome.code };
+  return { ok: true };
+}
+
+/** Models shown to one account on top of its plan. */
+export async function setUserModelsAction(_prev: AdminActionState, formData: FormData): Promise<AdminActionState> {
+  const admin = await adminActor();
+  const userId = String(formData.get("userId") ?? "");
+  const outcome = await setUserModels(db().db, admin, { userId, models: formData.getAll("models").map(String) });
+  revalidatePath("/[locale]/admin/users/[id]", "page");
   if (!outcome.ok) return { error: outcome.code };
   return { ok: true };
 }
@@ -151,4 +163,14 @@ export async function reviewUpiPaymentAction(formData: FormData): Promise<void> 
     });
   }
   revalidatePath("/admin/payments");
+}
+
+export async function extendPlanAction(_prev: AdminActionState, formData: FormData): Promise<AdminActionState> {
+  const admin = await adminActor();
+  const outcome = await extendPlan(db().db, admin, {
+    subscriptionId: String(formData.get("subscriptionId") ?? ""),
+    days: Number(formData.get("days") ?? 0),
+  });
+  revalidatePath("/", "layout");
+  return outcome.ok ? { ok: true } : { error: outcome.code };
 }

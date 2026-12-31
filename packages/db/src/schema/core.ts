@@ -7,6 +7,7 @@ import {
   bigint,
   boolean,
   check,
+  doublePrecision,
   customType,
   date,
   index,
@@ -69,6 +70,13 @@ export const users = pgTable(
     locale: text("locale").notNull().default("en"),
     role: userRole("role").notNull().default("user"),
     status: userStatus("status").notNull().default("active"),
+    /**
+     * Models an admin opened for this account on top of its plan (owner request
+     * 2026-12-23). On the user, not the subscription, so they outlive the trial.
+     */
+    extraModels: text("extra_models").array().notNull().default(sql`'{}'::text[]`),
+    /** Premium customer (owner request 2026-12-30): a crown before the plan name in the app. */
+    isVip: boolean("is_vip").notNull().default(false),
     /** Better Auth columns (TOTP two-factor plugin); null until the user enrols. */
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     twoFactorSecret: text("two_factor_secret"),
@@ -137,6 +145,8 @@ export const subscriptions = pgTable(
     billingProvider: billingProvider("billing_provider").notNull().default("manual"),
     providerSubscriptionId: text("provider_subscription_id"),
     cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+    /** When the "your plan ends soon" email went out; once per period. */
+    remindedAt: ts("reminded_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -159,11 +169,29 @@ export const devices = pgTable(
     name: text("name").notNull(),
     os: text("os").notNull(),
     appVersion: text("app_version"),
+    /**
+     * SHA-256 of the OS machine id (Linux machine-id, Windows MachineGuid, macOS
+     * IOPlatformUUID), hashed by the desktop app; the raw id never leaves the computer.
+     * Null for app versions older than v0.1.24. Used to allow one free trial per computer.
+     */
+    fingerprint: text("fingerprint"),
     lastSeenAt: ts("last_seen_at"),
     createdAt: createdAt(),
   },
-  (t) => [index("devices_user_idx").on(t.userId)],
+  (t) => [index("devices_user_idx").on(t.userId), index("devices_fingerprint_idx").on(t.fingerprint)],
 );
+
+/**
+ * One free trial per computer (2026-12-02): the first account whose trial is used on a
+ * machine claims its fingerprint. The claim outlives the account (user_id set null on
+ * delete), so deleting an account and signing up again on the same computer does not
+ * start another trial.
+ */
+export const trialClaims = pgTable("trial_claims", {
+  fingerprint: text("fingerprint").primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
 
 export const virtualApiKeys = pgTable(
   "virtual_api_keys",
@@ -285,6 +313,8 @@ export interface CatalogModelCapabilities {
   reasoning?: boolean;
   vision?: boolean;
   structuredOutput?: boolean;
+  /** Reasoning levels the upstream accepts (free slots, freeModelSync.ts). */
+  efforts?: string[];
 }
 
 /** Upstream list price, USD per million tokens (informational: what the model costs us). */
@@ -574,6 +604,35 @@ export const syncState = pgTable("sync_state", {
   updatedAt: updatedAt(),
 });
 
+/**
+ * Prices by country (owner request 2026-12-28). Plans keep one INR price; each region
+ * shows it in the local currency: INR -> USD -> local, plus the region's markup.
+ * `IN` holds the rupee rate every other region is converted from.
+ */
+export const priceRegions = pgTable(
+  "price_regions",
+  {
+    id: text("id").primaryKey(),
+    currency: text("currency").notNull(),
+    /** Local units per US dollar; null until the first fetch or a manual value. */
+    perUsd: doublePrecision("per_usd"),
+    markupPct: integer("markup_pct").notNull().default(0),
+    /** Off: visitors from this region see the INR price. */
+    enabled: boolean("enabled").notNull().default(false),
+    /** Off: the admin's own rate stays until they change it. */
+    autoRate: boolean("auto_rate").notNull().default(true),
+    /** The day the source gives for its rate, which can be older than the fetch. */
+    rateDate: text("rate_date"),
+    rateError: text("rate_error"),
+    checkedAt: ts("checked_at"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("price_regions_rate_ck", sql`${t.perUsd} is null or ${t.perUsd} > 0`),
+    check("price_regions_markup_ck", sql`${t.markupPct} between 0 and 200`),
+  ],
+);
+
 /** Server-side checkout sessions (the mock provider; Stripe holds its own). */
 /**
  * UPI QR payments with manual approval (owner decision 2026-11-15): the user scans
@@ -637,3 +696,74 @@ export const billingSessions = pgTable("billing_sessions", {
   createdAt: createdAt(),
   completedAt: ts("completed_at"),
 });
+
+/**
+ * Jobs that run by themselves (docs/plan/08). One row per job: the owner's switch, when it
+ * last ran and what came of it. The run is claimed by moving `last_run_at`.
+ */
+export const automations = pgTable("automations", {
+  id: text("id").primaryKey(),
+  enabled: boolean("enabled").notNull(),
+  lastRunAt: ts("last_run_at"),
+  /** Null until the first run ends. */
+  ok: boolean("ok"),
+  detail: jsonb("detail").$type<Record<string, unknown>>(),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * Remote control of the installed app (apps/desktop/docs/specs/remote-control-and-light-updates.md).
+ * One row: what is off for everyone, extra text for the agent, and who tries light updates first.
+ */
+export const appControl = pgTable("app_control", {
+  id: integer("id").primaryKey().default(1),
+  disabled: text("disabled").array().notNull().default(sql`'{}'::text[]`),
+  agentNote: text("agent_note").notNull().default(""),
+  /** Lower-case emails. */
+  testers: text("testers").array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: updatedAt(),
+});
+
+/** Short announcements shown at the top of the app until the user closes them. */
+export const appNotices = pgTable("app_notices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  textAr: text("text_ar").notNull(),
+  textEn: text("text_en").notNull(),
+  tone: text("tone").$type<"info" | "warning">().notNull().default("info"),
+  /** Path on our own site, or null. */
+  linkPath: text("link_path"),
+  /** Only this customer sees it; null for everyone. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  /** A plan this customer gets by pressing Claim in the app; its days start then. */
+  giftPlanId: text("gift_plan_id").references(() => plans.id),
+  giftDays: integer("gift_days"),
+  claimedAt: ts("claimed_at"),
+  endsAt: ts("ends_at"),
+  /** Null while shown. */
+  stoppedAt: ts("stopped_at"),
+  createdAt: createdAt(),
+});
+
+/** Light updates: signed packages on GitHub, offered step by step. */
+export const lightUpdates = pgTable(
+  "light_updates",
+  {
+    id: text("id").primaryKey(),
+    /** Higher wins. The app never goes back to a lower one. */
+    sequence: integer("sequence").notNull(),
+    /** The one full version this update was made for. */
+    baseVersion: text("base_version").notNull(),
+    manifestUrl: text("manifest_url").notNull(),
+    signatureUrl: text("signature_url").notNull(),
+    archiveUrl: text("archive_url").notNull(),
+    sizeBytes: credits("size_bytes").notNull().default(0),
+    notesEn: text("notes_en"),
+    notesAr: text("notes_ar"),
+    status: text("status").$type<"draft" | "testers" | "live" | "stopped">().notNull().default("draft"),
+    /** Share of users, used while status is live. */
+    percent: integer("percent").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("light_updates_sequence_uq").on(t.sequence), index("light_updates_base_idx").on(t.baseVersion, t.status)],
+);
